@@ -30,7 +30,10 @@ async function post(thread, text, label) {
   }
   failed++; return false;
 }
-const retry = async (fn, label) => { for (let i = 0; i < 3; i++) { try { return await fn(); } catch (e) { console.log(`  ${label} 읽기 실패(${i + 1}/3): ${e.message}`); await sleep(4000 * (i + 1)); } } return null; };
+// (11/26 1차 발송: 의회 사이트가 연속 요청에 "fetch failed"로 끊어 의안 81건이 건너뜀 → 6회·최대 60초까지 기다리며 재시도)
+const retry = async (fn, label) => { for (let i = 0; i < 6; i++) { try { return await fn(); } catch (e) { console.log(`  ${label} 읽기 실패(${i + 1}/6): ${e.message}`); await sleep(Math.min(10000 * (i + 1), 60000)); } } return null; };
+// --bill-ids 16738,16739,... : 1차에서 건너뛴 의안만 골라 보충 게시
+const BILL_IDS = new Set(arg("--bill-ids").split(",").map(Number).filter(Boolean));
 
 // ① 입법예고(조례) + 집회 공고 — 공고일이 since 이후인 것. 집회 공고엔 날짜가 없어, since 이후 첫 조례 입법예고보다 번호가 큰 것만.
 if (ONLY !== "bill") {
@@ -64,15 +67,18 @@ if (ONLY !== "bill") {
 // ② 의안 — 목록의 접수일이 since 이후, 의안번호(sid) 오름차순
 if (ONLY !== "law") {
   const since = SINCE.replace(/-/g, ".");
-  const bills = (await listBills()).filter(b => b.date >= since && b.sid > BILL_AFTER).sort((a, b) => a.sid - b.sid);
+  const bills = (await listBills()).filter(b => b.date >= since && b.sid > BILL_AFTER && (!BILL_IDS.size || BILL_IDS.has(b.sid))).sort((a, b) => a.sid - b.sid);
   const kinds = {}; for (const b of bills) { const k = /조례안/.test(b.title) ? "조례안" : /동의안/.test(b.title) ? "동의안" : /예산안|결산|기금운용|추가경정/.test(b.title) ? "예산·결산" : "기타"; kinds[k] = (kinds[k] || 0) + 1; }
   console.log(`의안 ${bills.length}건`, kinds);
   const head = `📥 <b>부산시의회 의안접수 — 10대 의회 다시 올림</b>\n${SINCE} 이후 ${bills.length}건(${Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join(" · ")})을 오래된 순서로 올립니다. #동의안 #예산안 #조례개정 같은 해시태그로 갈래별로, #○○○의원 #○○위원회로 사람·위원회별로 모아 볼 수 있습니다.`;
-  if (!BILL_AFTER) await post(BILL_THREAD, head, "의안 머리글");
+  const headFill = `📥 <b>의안 누락분 보충 ${bills.length}건</b>\n앞선 재게시 때 의회 사이트 접속이 끊겨 빠졌던 의안을 오래된 순서로 이어 올립니다. 해시태그로 모아 보면 날짜순으로 섞여 보입니다.`;
+  if (BILL_IDS.size) await post(BILL_THREAD, headFill, "의안 보충 머리글");
+  else if (!BILL_AFTER) await post(BILL_THREAD, head, "의안 머리글");
   for (const b of bills.slice(0, LIMIT)) {
     const card = await retry(() => buildBillCard(b), `의안 ${b.sid}`);
     if (!card) { console.log(`  ✗ 의안 ${b.sid} 건너뜀: ${b.title.slice(0, 30)}`); failed++; continue; }
     if (await post(BILL_THREAD, card, `의안 ${b.sid} ${b.title.slice(0, 24)}`)) console.log(`📥 의안 ${b.sid} ${b.date} ${b.title.slice(0, 30)}`);
+    await sleep(1500); // 의회 사이트 연속 요청 완화
   }
   console.log(`의안 끝: ${Math.min(bills.length, LIMIT)}건`);
 }

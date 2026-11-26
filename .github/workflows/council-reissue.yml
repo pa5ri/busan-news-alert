@@ -33,6 +33,10 @@ on:
         description: "끊겼을 때 이어서: 마지막으로 보낸 의안 번호"
         required: false
         default: "0"
+      bill_ids:
+        description: "보충: 이 의안 번호들만(쉼표 구분)"
+        required: false
+        default: ""
 
 concurrency:
   group: council-reissue
@@ -65,9 +69,11 @@ jobs:
           ONLY: ${{ inputs.only }}
           LAW_AFTER: ${{ inputs.law_after }}
           BILL_AFTER: ${{ inputs.bill_after }}
+          BILL_IDS: ${{ inputs.bill_ids }}
         run: |
           set -- --since "$SINCE" --law-after "$LAW_AFTER" --bill-after "$BILL_AFTER"
           [ -n "$ONLY" ] && set -- "$@" --only "$ONLY"
+          [ -n "$BILL_IDS" ] && set -- "$@" --bill-ids "$BILL_IDS"
           [ "$MODE" = "send" ] && set -- "$@" --send
           node council-reissue.mjs "$@"
           [ -f reissue-preview.txt ] && { echo "──── 시험 카드 앞부분 ────"; head -c 6000 reissue-preview.txt; } || true
