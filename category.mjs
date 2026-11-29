@@ -192,6 +192,25 @@ export function partyChief(item) {
 // 제목 매칭만 사용(본문 매칭은 시정 일반 기사가 통째로 딸려옴 — 본문전용 374건 대부분 무관).
 const RE_COUNCIL = /부산시의회|부산광역시의회|부산광역시\s?시의회|부산\s시의회|부산시의원|부산\s시의원/;
 /** 시의회 방 판별. 해당 없으면 null. → { topic, emoji, label } (partyChief와 동일 형태) */
+// ── 시의회 방 의원 해시태그 (2026-11-29 사용자 요청) ──
+// 10대 부산시의회 의원 명단: 의회 홈페이지 「의원소개 > 인명별」(https://council.busan.go.kr/council/past08, 2026-11-29 수집 48명 — 의원정수 47).
+// 의안정보 카드와 같은 꼴(#○○○의원)이라 해시태그 하나로 그 의원의 기사·의안을 함께 모아 볼 수 있다. 보궐·사직이 생기면 이 목록만 고친다.
+export const COUNCIL_MEMBERS = "강무길,강승주,강영두,강주택,견미령,김동하,김보언,김은명,김재운,김재헌,김정원,김태효,김태희,김효정,남명숙,라기오,류도희,박미순,박상현,박정순,박종철,박준영,박희용,배관구,배영숙,서경태,서국보,서성부,성현달,송상조,송우현,윤지영,윤태한,이상욱,이열,이용운,이종진,이준호,정영수,조병제,조상진,조용우,채창섭,최은영,최종원,최홍찬,하은미,한갑용".split(",");
+const CM_ROLE = String.raw`(?:\s?부산)?(?:\s?시의회)?\s?(?:[가-힣]{2,8}위원회\s?)?(?:시의원|의원|부의장|의장|위원장|대표의원|원내대표)`;
+const CM_NAME = COUNCIL_MEMBERS.map(x => [x, new RegExp(String.raw`(^|[^가-힣])${x}(?![가-힣])`), new RegExp(String.raw`(^|[^가-힣])${x}${CM_ROLE}|(?:시의원|의원|위원장|의장)\s?${x}(?![가-힣])`)]);
+/** 시의회 방 기사의 핵심 의원 → ["조용우", …] (최대 3명).
+ *  ① 제목에 이름이 있으면 그 의원(실측 10~11월 1,013건 중 394건, 동명이인 오탐 0) — 단 「조례 동향」(조례 키워드로 들어온 기사)은 직함이 붙은 것만
+ *  ② 제목에 없으면 본문 요약에서 「이름+직함」으로 나온 첫 의원 1명(135건 — 대부분 의장의 기관 행사)
+ *  제목에 4명 이상이면 공동 발의·명단 기사라 태그하지 않는다. */
+export function councilMembers(item, label = "") {
+  const t = String(item.t || item.title || ""), c = String(item.ctx || item.description || "").replace(/<[^>]+>/g, "");
+  const strict = label === "조례 동향";
+  const inTitle = CM_NAME.filter(([, n, r]) => strict ? r.test(t) : n.test(t)).map(([x]) => x);
+  if (inTitle.length) return inTitle.length > 3 ? [] : inTitle;
+  const inCtx = CM_NAME.filter(([, , r]) => r.test(c)).map(([x]) => x);
+  return inCtx.slice(0, 1);
+}
+
 // ── 사회 분야 세분화: 사건·사고 / 날씨·재난 (2026-08-26) ──
 // 사회방이 하루 285건(전체의 40%)으로 과밀 — 내부의 두 덩어리(사건사고·법원 24%, 날씨·재난 20%)를
 // 전용 방으로 분리한다. 사회 분야로 분류된 기사에만 적용하고, 아카이브 cat은 '사회' 그대로(모집단 불변).
