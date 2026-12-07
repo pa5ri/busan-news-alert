@@ -26,8 +26,11 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           n=$(gh api "repos/$REPO/actions/workflows/alert.yml/runs?status=in_progress" -q '.total_count')
-          q=$(gh api "repos/$REPO/actions/workflows/alert.yml/runs?status=queued" -q '.total_count')
-          echo "실행 중 $n건 / 대기 $q건"
+          # (12/8 장애) 대기(queued) 상태로 굳어 버린 유령 실행(잡 0개, 취소도 안 됨)이 있으면 '대기 1건'으로 보여
+          #   루프가 죽었는데도 "정상 가동 중"으로 넘어갔다(04:17~07:56 KST 3시간 40분 정지). → 만든 지 10분 안 된 대기만 살아 있는 것으로 센다.
+          cut=$(date -u -d '10 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
+          q=$(gh api "repos/$REPO/actions/workflows/alert.yml/runs?status=queued" -q "[.workflow_runs[] | select(.created_at > \"$cut\")] | length")
+          echo "실행 중 $n건 / 최근 10분 내 대기 $q건"
           if [ "$n" = "0" ] && [ "$q" = "0" ]; then
             echo "⚠ 폴링 루프 없음 — 재가동"
             gh workflow run alert.yml -R "$REPO"
