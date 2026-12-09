@@ -1,0 +1,57 @@
+name: 시청 입법예고 누적 게시(일회성)
+
+# 2026-12-09: 민선 9기(2026-07-01~) 부산시청 입법예고를 「시청 입법예고」 방에 오래된 순서로 올린다(city-law-backfill.mjs).
+# 방 번호는 make-topic.yml로 만든 뒤 입력값으로 넘긴다. mode=dry면 발송 없이 카드만 로그에 남긴다(서버에서 시청 사이트가 열리는지 확인용).
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry(시험) 또는 send(발송)"
+        required: true
+        default: "dry"
+      thread:
+        description: "시청 입법예고 방 번호"
+        required: false
+        default: ""
+      since:
+        description: "이 날짜 이후(민선 9기 = 2026-07-01)"
+        required: false
+        default: "2026-07-01"
+      after_date:
+        description: "끊겼을 때 이어서: 마지막으로 보낸 글의 공고일(YYYY.MM.DD)"
+        required: false
+        default: ""
+      after_sno:
+        description: "끊겼을 때 이어서: 마지막으로 보낸 글 번호"
+        required: false
+        default: "0"
+
+concurrency:
+  group: city-law-backfill
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - name: 누적 게시
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_TOPIC_GROUP: ${{ secrets.TG_TOPIC_GROUP }}
+          CITY_THREAD: ${{ inputs.thread }}
+          MODE: ${{ inputs.mode }}
+          SINCE: ${{ inputs.since }}
+          AFTER_DATE: ${{ inputs.after_date }}
+          AFTER_SNO: ${{ inputs.after_sno }}
+        run: |
+          set -- --since "$SINCE"
+          [ -n "$AFTER_DATE" ] && set -- "$@" --after-date "$AFTER_DATE" --after-sno "$AFTER_SNO"
+          [ "$MODE" = "send" ] && set -- "$@" --send
+          node city-law-backfill.mjs "$@"
+          [ -f city-law-preview.txt ] && { echo "──── 시험 카드 앞부분 ────"; head -c 6000 city-law-preview.txt; } || true

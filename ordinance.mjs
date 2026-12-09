@@ -378,6 +378,170 @@ async function checkBills(state, send) {
   }
 }
 
+// ── ③ 부산시청(집행부) 입법예고 (2026-12-09 사용자 요청: 시의회 것과 따로 「시청 입법예고」 방에, 의안 카드처럼) ──
+// 게시판: https://www.busan.go.kr/igosi?conGosiGbn=P — 시장이 내는 조례·규칙안. 의회사무처가 올린 글(= 시의회 입법예고와 같은 글)이 섞여 있어 부서명으로 뺀다.
+// 목록이 공고일순이라 글 번호(sno)가 뒤바뀌어 나온다(80105가 80214보다 위) → 기준점 하나가 아니라 '본 글 번호 목록'(state.cityLawSeen)으로 새 글을 가린다.
+const CITY = "https://www.busan.go.kr";
+const cityView = sno => `${CITY}/igosi/view?sno=${sno}&gosiGbn=P&conGosiGbn=P`;
+/** 시청 입법예고 목록 한 쪽: [{ sno, title, no:"2026-120", dept, date:"YYYY.MM.DD" }] (의회사무처 글 제외 전) */
+// (12/9 시험 중 실측) 시청 사이트가 가끔 200으로 빈 화면을 준다 — 목록 한 쪽이 통째로 비어 과거분이 잘리고, 1쪽이 비어 새 글을 못 본 적이 있다.
+//   → 응답에 있어야 할 표지(ok)가 없으면 세 번까지 다시 받고, 그래도 없으면 던진다(조용히 넘어가지 않는다).
+async function getCity(url, ok, label) {
+  let last = "";
+  for (let i = 0; i < 3; i++) {
+    try { const html = await get(url); if (ok(html)) return html; last = `표지 없음(길이 ${html.length})`; }
+    catch (e) { last = e.message; }
+    await new Promise(r => setTimeout(r, 3000 * (i + 1)));
+  }
+  throw new Error(`${label} 응답 이상: ${last}`);
+}
+async function cityLawPage(page) {
+  // 멀쩡한 쪽인데도 가끔 「데이터가 없습니다」 화면이 온다(12/9 실측: 12쪽 연속 조회 중 6쪽만 빈 화면, 바로 다시 받으면 정상).
+  //   → 빈 화면은 네 번 연달아 와야 진짜 목록 끝으로 본다. 표지조차 없는 응답은 getCity가 던진다.
+  let html = "";
+  for (let i = 0; i < 4; i++) {
+    html = await getCity(`${CITY}/igosi?curPage=${page}&conGosiGbn=P`, h => /igosi\/view\?sno=/.test(h) || /데이터가 없습니다/.test(h), `시청 입법예고 목록 ${page}쪽`);
+    if (/igosi\/view\?sno=/.test(html)) break;
+    await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+  }
+  return [...html.matchAll(/<tr[\s\S]*?<\/tr>/g)].map(r => r[0]).filter(r => /igosi\/view\?sno=/.test(r)).map(r => {
+    const td = [...r.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(x => stripHtml(x[1]).replace(/\s+/g, " ").trim());
+    return { sno: Number((r.match(/sno=(\d+)/) || [])[1]), no: td[0] || "", title: td[1] || "", dept: td[2] || "", date: (r.match(/\d{4}\.\d{2}\.\d{2}/) || [])[0] || "" };
+  }).filter(p => p.sno && p.title);
+}
+const isCityOwn = p => !/의회/.test(p.dept);
+/** 시청 입법예고 전체 목록(최신 → 과거). since("YYYY.MM.DD")보다 앞선 글만 남은 쪽에서 멈춘다 */
+export async function listCityLaw(since = "", maxPages = 60) {
+  const posts = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const rows = await cityLawPage(page);      // 빈 응답은 여기서 던져진다 — 빈 줄은 진짜 목록 끝일 때만
+    const before = posts.length;
+    for (const r of rows) if (!posts.some(x => x.sno === r.sno)) posts.push(r);
+    if (!rows.length || posts.length === before) break;
+    if (since && rows.every(r => r.date && r.date < since)) break;
+    await new Promise(r => setTimeout(r, 700));
+  }
+  return posts.filter(p => isCityOwn(p) && (!since || p.date >= since));
+}
+/** 한글 문서 본문 전체 글 — 미리보기(PrvText)는 앞 1~2천 자뿐이라 뒤쪽 「의견제출」 기한이 잘릴 때 쓴다(66건 중 10건).
+ *  HWPX: Contents/section*.xml의 글자 / HWP(구형): BodyText/Section*을 풀어 문단 글 레코드(태그 67)만 모은다. 그 밖(PDF 등)은 "" */
+async function hwpxBodyText(url) {
+  try {
+    const buf = await getBuf(url);
+    const zlib = globalThis.__zlib = globalThis.__zlib || await import("node:zlib");
+    let out = "";
+    if (buf.slice(0, 2).toString("latin1") === "PK") {
+      for (let i = 0; i < 4; i++) { const x = zipEntry(buf, `Contents/section${i}.xml`); if (!x) break; out += x.replace(/<\/hp:p>/g, "\n").replace(/<[^>]+>/g, "") + "\n"; }
+      return out;
+    }
+    if (buf.readUInt32BE(0) !== 0xd0cf11e0) return "";
+    const mod = await import("cfb"); const CFB = mod.default || mod;
+    const c = CFB.read(buf, { type: "buffer" });
+    for (let i = 0; i < 4; i++) {
+      const e = CFB.find(c, `Root Entry/BodyText/Section${i}`) || CFB.find(c, `BodyText/Section${i}`);
+      if (!e) break;
+      let d = Buffer.from(e.content); try { d = zlib.inflateRawSync(d); } catch {}      // 압축 안 된 문서는 그대로
+      for (let p = 0; p + 4 <= d.length;) {
+        const h = d.readUInt32LE(p); let size = h >>> 20; p += 4;
+        if (size === 0xfff) { size = d.readUInt32LE(p); p += 4; }
+        if ((h & 0x3ff) === 67) {
+          for (let q = p; q + 2 <= p + size; q += 2) {
+            const ch = d.readUInt16LE(q);
+            if (ch >= 32) out += String.fromCharCode(ch);
+            else if (ch === 10 || ch === 13) out += "\n";
+            else if (ch !== 0 && !(ch >= 24 && ch <= 31)) q += 14;      // 표·그림 따위 제어 문자는 8글자 자리를 차지한다
+          }
+          out += "\n";
+        }
+        p += size;
+      }
+    }
+    return out;
+  } catch (e) { console.error("한글 본문 읽기 실패:", e.message); return ""; }
+}
+/** 시청 입법예고 1건 → 카드 문자열. 첨부(HWP·HWPX) 미리보기에서 개정이유·의견제출 기한을 읽는다 */
+export async function buildCityLawCard(p, soft = false) {
+  let preview = "", deadlineText = "";
+  try {
+    const detail = await getCity(cityView(p.sno), h => /공고일자/.test(h), `시청 입법예고 ${p.sno}`);
+    const links = [...detail.matchAll(/href="(\/igosi\/download\?[^"]+)"[^>]*>([^<]*)/g)].map(m => ({ url: m[1].replace(/&amp;/g, "&"), name: m[2] }));
+    const files = [...new Set(links.map(l => l.url))];
+    for (const f of files.slice(0, 3)) {
+      const pv = await hwpPreview(CITY + f);
+      if (!pv) continue;
+      if (!preview) preview = pv;
+      if (readPreview(pv).why.length) { preview = pv; break; }
+    }
+    // 한글 첨부가 있는데 미리보기를 하나도 못 읽었으면 내려받기 실패로 본다(요약 없는 카드를 조용히 내보내지 않는다)
+    if (!preview && links.some(l => /\.hwpx?\b/i.test(l.name))) throw new Error("첨부 미리보기를 읽지 못함");
+    // 미리보기에 기한이 안 잡히면(66건 중 10건) 첫 첨부의 본문 전체에서 한 번 더 찾는다
+    if (files.length && !cityDeadline(preview, p.date)) deadlineText = await hwpxBodyText(CITY + files[0]);
+  } catch (e) { console.error("시청 입법예고 상세 실패:", e.message); if (!soft) throw e; }   // 재시도는 호출부가 한다. soft면 요약 없이 카드만
+  return cityLawCard({ ...p, preview, deadlineText, viewUrl: cityView(p.sno) });
+}
+/** 의견제출 기한: 본문의 「…까지」 날짜 가운데 공고일 이후 90일 안에 드는 첫 날짜(80442는 조문 속 「2031년 11월 30일까지」가 먼저 잡혔다). 없으면 "" */
+function cityDeadline(preview, date) {
+  const ymd = s => { const m = String(s || "").match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : 0; };
+  const t0 = ymd(date);
+  let rest = String(preview || "");
+  for (let i = 0; i < 12; i++) {
+    const d = deadlineOf(rest); if (!d) return "";
+    const t = ymd(d);
+    if (!t0 || (t >= t0 && t - t0 <= 90 * 864e5)) return d;
+    const m = rest.match(/(\d{4}년\s*\d{1,2}월\s*\d{1,2}일\s*(?:\([^)]*\))?|\d{4}\.\s*\d{1,2}\.\s*\d{1,2}\.?\s*(?:\([^)]*\))?(?:\s*\d{1,2}:\d{2})?)\s*까지/);
+    rest = rest.slice(m.index + m[0].length);
+  }
+  return "";
+}
+export function cityLawCard({ title, no, dept, date, preview, deadlineText = "", viewUrl }) {
+  const name = String(title).replace(/\s*입법\s?예고\s*$/, "").replace(/([」｣])(?=[가-힣])/g, "$1 ").trim();
+  const isRule = /규칙/.test(name) && !/조례안\s*$/.test(name);
+  const base = isRule ? "규칙" : "조례";
+  const kindTag = /일부개정|일괄개정/.test(name) ? `#${base}개정` : /전부개정/.test(name) ? `#${base}전부개정` : /폐지/.test(name) ? `#${base}폐지` : `#${base}제정`;
+  // 주제 태그는 의안 카드와 같은 규칙 — 꺾쇠를 떼고, 규칙안은 조례안 꼴로 바꿔 넘긴다(「공무원 정원 규칙 일부개정규칙안」 → #공무원정원)
+  const topic = topicTag(name.replace(/[「」｢｣]/g, "").replace(/시행규칙|규칙/g, "조례").replace(/조례\s*제정안$/, "조례안"));
+  const depts = String(dept || "").split(/\s+/).filter(Boolean);
+  const deptTags = [...new Set([depts[0], depts[depts.length - 1]].filter(Boolean))].map(tag);
+  const deadline = cityDeadline(preview, date) || cityDeadline(deadlineText, date);
+  const r = readPreview(preview);
+  return [
+    `🏢 <b>부산시청 입법예고</b> · ${isRule ? "규칙안" : "조례안"}`,
+    `<a href="${viewUrl}"><b>${esc(name)}</b></a>${no ? ` [공고 ${esc(no)}]` : ""}`,
+    ``,
+    date ? `📅 <b>${esc(fmtDate(date))}</b> 공고` : null,
+    deadline ? `🗳 의견제출 ${esc(deadline)}까지` : null,
+    deptTags.length ? `🏛 ${esc(deptTags.join(" "))}` : null,
+    ``,
+    esc([topic, kindTag, "#시청입법예고"].filter(Boolean).join(" ")),
+    ...r.why.map(w => `- ${esc(w)}`),
+    r.why.length ? null : `📎 세부내용은 원문 참조`,
+  ].filter(l => l !== null).filter((l, i, a) => !(l === "" && (a[i - 1] === "" || i === a.length - 1))).join("\n").trim();
+}
+/** 실시간 확인 — 최근 2쪽(20건)에서 아직 안 본 글을 오래된 순으로 보낸다. 첫 실행은 보내지 않고 본 것으로만 적는다(과거분은 city-law-backfill.mjs가 올린다). */
+export async function checkCityLaw(state, send) {
+  const p1 = await cityLawPage(1), p2 = await cityLawPage(2);
+  if (!p1.length || !p2.length) throw new Error("시청 입법예고 목록이 비어 있음");   // 두 쪽 다 차 있어야 믿는다(게시판엔 수백 건이 쌓여 있다)
+  const rows = [...p1, ...p2];
+  const first = !Array.isArray(state.cityLawSeen);
+  const seen = new Set(state.cityLawSeen || []);
+  const fresh = rows.filter(p => !seen.has(p.sno)).sort((a, b) => a.date.localeCompare(b.date) || a.sno - b.sno);
+  for (const p of fresh) {
+    if (!first && isCityOwn(p)) {
+      await new Promise(r => setTimeout(r, 3500));
+      const fails = state.cityLawFail = state.cityLawFail || {};
+      let card;
+      try { card = await buildCityLawCard(p); }
+      catch (e) { fails[p.sno] = (fails[p.sno] || 0) + 1; if (fails[p.sno] < 3) throw e; card = await buildCityLawCard(p, true); }   // 두 번까지는 본 것으로 안 적고 다음 확인 때 다시, 세 번째엔 요약 없이라도 보낸다
+      delete fails[p.sno];
+      await send(card);
+      console.log(`🏢 시청 입법예고 발송: ${p.title.slice(0, 30)}`);
+    }
+    seen.add(p.sno);
+    state.cityLawSeen = [...seen].sort((a, b) => a - b).slice(-400);
+  }
+  if (first) { state.cityLawSeen = [...seen].sort((a, b) => a - b); console.log(`🏢 시청 입법예고 첫 실행 — ${seen.size}건을 본 것으로 기록(발송 없음)`); }
+}
+
 // sendLaw = 입법예고 봇, sendBill = 의안정보 봇 (분리 운영)
 export async function checkOrdinances(state, sendLaw, sendBill) {
   // 성공 여부를 돌려준다 — 호출부가 연속 실패(서버 차단 재발)를 감지해 경보를 낼 수 있게(2026-09-19)

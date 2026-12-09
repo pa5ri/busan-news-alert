@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync, existsSync, appendFileSync, mkdirSync } from "node:fs";
 import { loadDays, topIssues, formatRanking, articlesForLabel, topStories, formatStories, kstDate, tokensOf } from "./insight.mjs";
 import { loadLedger, saveLedger, updateLedger, composeContextBrief, issueArticles, sparkline } from "./issues.mjs";
-import { checkOrdinances } from "./ordinance.mjs";
+import { checkOrdinances, checkCityLaw } from "./ordinance.mjs";
 import { checkEditorials } from "./editorials.mjs";
 import { buildFrontpage, buildEditionMessages, LOCAL_PAPERS, buildEvening, buildMentionDigest, NATIONAL_PAPERS, EVENING_NATIONAL, scanMentions } from "./frontpage.mjs";
 import { isInterviewBody, interviewCheck, RE_MAYOR_QUOTE, RE_IV_TITLE } from "./interview.mjs";
@@ -513,6 +513,8 @@ function saveState() {
     ordBillQueue: state.ordBillQueue || [],
     ordFailSince: state.ordFailSince || 0,
     ordFailWarned: !!state.ordFailWarned,
+    cityLawSeen: state.cityLawSeen,          // 없으면(첫 실행 전) 저장하지 않는다 — 첫 실행을 가리는 표지
+    cityLawFail: state.cityLawFail || {},
     updated: new Date().toISOString(),
   }));
 }
@@ -531,6 +533,7 @@ const sendVia = (token, topicKey) => async text => {
 };
 const sendLaw = sendVia(ORD_TOKEN, "입법예고");
 const sendBill = sendVia(BILL_TOKEN, "의안정보");
+const sendCityLaw = sendVia(ORD_TOKEN, "시청입법예고");   // (12/9) 부산시청(집행부) 입법예고 방 — 번호는 vars.TG_TOPICS_OVERRIDE
 
 // ---- 1회 폴링 ----
 async function runOnce() {
@@ -1635,6 +1638,8 @@ if (intervalSec > 0 && durationMin > 0) {
           }
         }
       } catch (e) { console.error("의정 확인 오류:", e.message); }
+      // (12/9) 부산시청 입법예고 — 방 번호가 잡혀 있을 때만(없으면 기본 방으로 새지 않게). 의회 서버 경보와는 따로 센다.
+      if (TOPIC_GROUP && TOPICS["시청입법예고"]) { try { await checkCityLaw(state, sendCityLaw); } catch (e) { console.error("시청 입법예고 확인 실패:", e.message); } }
       saveState();
     }
     const remain = until - Date.now();
