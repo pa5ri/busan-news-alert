@@ -473,7 +473,8 @@ export async function buildCityLawCard(p, soft = false) {
       if (readPreview(pv).why.length) { preview = pv; break; }
     }
     // 한글 첨부가 있는데 미리보기를 하나도 못 읽었으면 내려받기 실패로 본다(요약 없는 카드를 조용히 내보내지 않는다)
-    if (!preview && links.some(l => /\.hwpx?\b/i.test(l.name))) throw new Error("첨부 미리보기를 읽지 못함");
+    // (12/9 서버 시험: 첫 첨부 내려받기가 끊기고 둘째 첨부(대비표)만 읽혀 요약 없는 카드가 1건 나왔다 → 개정이유를 못 찾은 것도 실패로 보고 다시 읽는다)
+    if (!soft && links.some(l => /\.hwpx?\b/i.test(l.name)) && !readPreview(preview).why.length) throw new Error(preview ? "첨부에서 개정이유를 찾지 못함" : "첨부 미리보기를 읽지 못함");
     // 미리보기에 기한이 안 잡히면(66건 중 10건) 첫 첨부의 본문 전체에서 한 번 더 찾는다
     if (files.length && !cityDeadline(preview, p.date)) deadlineText = await hwpxBodyText(CITY + files[0]);
   } catch (e) { console.error("시청 입법예고 상세 실패:", e.message); if (!soft) throw e; }   // 재시도는 호출부가 한다. soft면 요약 없이 카드만
