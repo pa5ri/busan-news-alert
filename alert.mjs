@@ -1428,12 +1428,19 @@ async function maybeFrontpage() {
   if (!published && (sunday || deadline)) { state.frontFor = today; console.log("  조간: 오늘 자 지면 없음(휴간일) — 건너뜀"); saveState(); return; }
   if (missing.length && !deadline) { console.log(`  조간: 미완결(${missing.join("·")}) — 10분 뒤 재확인`); return; }
   state.frontFor = today;
-  // 4096자 제한 대비: 중앙지 / 부산 지역지 두 장으로
+  // (12/11 사용자) 중앙지와 부산 지역지를 한 장에 묶어 보낸다. 텔레그램 한도 4096자는 링크 태그를 뺀 '보이는 글자' 기준이라
+  //   (12/11 자: 보이는 글자 1,800 / HTML 4,529) 한 장에 들어간다. 그전엔 HTML 길이로 보고 두 장으로 나눴다.
+  //   보이는 글자가 3,900을 넘거나 한 장 발송이 거절되면 예전처럼 중앙지 / 부산 지역지 두 장으로 나눠 보낸다.
+  //   HTML을 글자 수로 자르지 않는다(태그 중간이 잘리면 통째로 거절된다).
   const [a, b] = text.split("━━ 부산 지역지 ━━");
   const note = (missing.length ? `\n\n⚠ 11시까지 지면이 다 올라오지 않은 매체: ${missing.join(", ")}` : "") + (noSat.length ? `\n\nℹ 토요일판 없음(네이버 지면보기 기준): ${noSat.join(", ")}` : "");
-  for (const part of [a.trim() + note, b ? "📰 <b>부산 지역지 1면·사설</b>" + b : ""].filter(Boolean)) {
-    const dest = (TOPIC_GROUP && TOPICS["조간신문"]) ? { chat_id: TOPIC_GROUP, message_thread_id: TOPICS["조간신문"] } : { chat_id: CHAT_IDS[0] };
-    await tgSend({ ...dest, text: part.slice(0, 4090), parse_mode: "HTML", disable_web_page_preview: true }, "조간신문");
+  const dest = (TOPIC_GROUP && TOPICS["조간신문"]) ? { chat_id: TOPIC_GROUP, message_thread_id: TOPICS["조간신문"] } : { chat_id: CHAT_IDS[0] };
+  const sendPart = async part => { try { return await tgSend({ ...dest, text: part, parse_mode: "HTML", disable_web_page_preview: true }, "조간신문"); } catch (e) { console.error("조간 전송 오류:", e.message); return false; } };
+  const one = text.trim() + note;
+  const fits = one.replace(/<[^>]+>/g, "").length <= 3900;
+  if (!(fits && await sendPart(one))) {
+    if (fits) console.log("  조간: 한 장 발송 거절 — 두 장으로 나눠 보냄");
+    for (const part of [a.trim() + note, b ? "📰 <b>부산 지역지 1면·사설</b>" + b : ""].filter(Boolean)) await sendPart(part);
   }
   console.log(`📰 조간 신문 모니터링 발송: ${published}개지`);
   saveState();
