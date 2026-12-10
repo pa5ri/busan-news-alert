@@ -114,7 +114,10 @@ export async function buildFrontpage(ymd) {
     const L = [`<b>[ ${r.name} ]</b>`];
     if (!r.top) { L.push(r.err ? `- 수집 실패(${esc(r.err)})` : "- 오늘 자 지면 없음"); return L.join("\n"); }
     L.push(`- 1면 : <a href="${r.top.url}">${esc(r.top.title)}</a>${r.note ? ` <i>(${esc(r.note)})</i>` : ""}`);
-    if (r.local || r.note) for (const a of r.front.slice(0, 2)) L.push(`- 1면 : <a href="${a.url}">${esc(a.title)}</a>`);   // 부산 지역지·중앙SUNDAY(머리기사 순서 불명)는 1면 주요 기사 2건 더
+    // 1면 주요 기사 2건 더(합쳐 최대 3건). 처음엔 부산 지역지·중앙SUNDAY만 그랬으나 (12/11) 중앙지도 같게 —
+    //   조선일보 12/11 자: 네이버가 사진을 붙여 맨 앞에 둔 기사(中 자동차 수출)와 지면 머리기사(「민주당이 민주주의를 짓밟았다」, 둘째 줄)가 달랐다.
+    //   네이버 목록만으로는 지면 머리기사를 가릴 기준이 없어, 고르지 않고 함께 적는다(사용자 확인: 52줄 → 62줄).
+    for (const a of r.front.slice(0, 2)) L.push(`- 1면 : <a href="${a.url}">${esc(a.title)}</a>`);
     if (!r.editorials.length) L.push("- 사설 : (지면 목록에 없음)");
     r.editorials.slice(0, 5).forEach((a, i) => L.push(`- 사설 ${r.editorials.length > 1 ? CIRC[i] + " " : ""}: <a href="${a.url}">${esc(a.title)}</a>`));
     return L.join("\n");
