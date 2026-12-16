@@ -14,8 +14,6 @@
 //  JTBC 뉴스룸          → /program/NG10000002 전용판(video/NB), 페이지 날짜 검증 [프로그램+검증]
 import puppeteer from "puppeteer";
 import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
-import { parseKookje, parseBusanPaper, parseBusanHome } from "./paper-tomorrow.mjs";
-import { tallyOnline, ONLINE_PAPERS } from "./online-tally.mjs";
 
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"; // 부산MBC 등 인증서 문제 사이트 본문 조회용
 
@@ -361,38 +359,7 @@ try {
     push("부산방송", "SBS 부산관련", items.slice(0, 25), items.length === 0 ? `${D_DOT}자 부산 태그 기사 없음` : undefined);
   } catch (e) { push("부산방송","SBS 부산관련",[],"실패: "+e.message); }
 
-  // 지면 — 내일 자 예고(2026-11-05 사용자 결정). 오늘 자는 아침 「부산 지면」 방에서 이미 봤다. 판별은 paper-tomorrow.mjs.
-  //   토요일(일요일 자)·금요일(토요일 자) 등 내일 자가 없는 날은 0건이 정상이다.
-  const D_NEXT = dayShift(D, 1);
-  try {
-    const into = new Map();
-    parseKookje(await withPage(["https://www.kookje.co.kr/", "http://www.kookje.co.kr/"], p => p.content()), D_NEXT, into);
-    // 홈에 없는 면까지: 전체기사 목록. 새 내일 자 기사가 안 나오는 쪽에서 멈춘다.
-    for (let pg = 1; pg <= 5; pg++) {
-      const before = into.size;
-      parseKookje(await withPage(`https://www.kookje.co.kr/news2011/asp/list_news.asp?code=00&pagenum=${pg}&page=${pg}`, p => p.content()), D_NEXT, into);
-      if (pg > 1 && into.size === before) break;
-    }
-    const items = [...into.values()];
-    push("지면", "국제신문", items, items.length ? undefined : `${D_NEXT.slice(4,6)}/${D_NEXT.slice(6,8)}자 기사 아직 없음 — 휴간일이거나 게재 전 (정상)`);
-    results[results.length - 1].label = "국제신문 · 내일 자 예고";
-  } catch (e) { push("지면", "국제신문", [], "수집 실패: " + e.message); }
-  try {
-    const paper = parseBusanPaper(await withPage("https://www.busan.com/newspaper/", p => p.content()));
-    console.log(`  부산일보 지면 페이지: ${paper.date} ${paper.items.length}건(내일 자 ${D_NEXT})`);   // 밤 10시에 내일 자가 올라와 있는지 실측용
-    if (paper.date === D_NEXT && paper.items.length) {
-      push("지면", "부산일보", paper.items);
-      results[results.length - 1].label = "부산일보 · 내일 자 지면";
-    } else if ([0, 6].includes(new Date(`${D_NEXT.slice(0,4)}-${D_NEXT.slice(4,6)}-${D_NEXT.slice(6,8)}T12:00:00Z`).getUTCDay())) {
-      // 토·일요일 자 지면이 없다(10/31·11/1 실측). 이날 홈 기사는 전부 온라인이라 예고로 내보내지 않는다.
-      push("지면", "부산일보", [], "내일(토·일요일) 자 지면 없음 (정상)");
-      results[results.length - 1].label = "부산일보 · 내일 자 지면";
-    } else {
-      const items = parseBusanHome(await withPage(["https://www.busan.com/", "https://busan.com/"], p => p.content()), D);
-      push("지면", "부산일보", items, items.length ? undefined : "홈에 오늘 올린 기사 없음 — 휴간일이거나 게재 전 (정상)");
-      results[results.length - 1].label = "부산일보 · 내일 자 예고(홈 게재, 온라인 일부 섞임)";
-    }
-  } catch (e) { push("지면", "부산일보", [], "수집 실패: " + e.message); }
+  // (12/17 사용자) 지면(내일 자 예고)·온라인 결산은 뺐다 — 이 보고는 중앙방송·부산방송만 본다. 지면은 아침 「부산 지면」 방이 맡는다.
 
   // ---- 맨 마지막: KBS부산 뉴스9 (방송 종료까지 대기) ----
   // KBS부산 뉴스9는 21:40쯤 시작해 22:10~22:20에 끝나고 리포트가 방송 중 순차 게시된다(2026-08-23 실측: 헤드라인 21:39 → 클로징 22:12).
@@ -415,17 +382,6 @@ try {
   await browser.close();
 }
 
-// ===== 온라인 결산(2026-11-05): 부산일보·국제신문이 오늘 네이버로 송고한 기사 수와 전재수 언급 수 =====
-// KBS부산 클로징 대기 뒤에 세어 최대한 늦은 시점까지 담는다. 실패해도 보고는 나간다.
-for (const { code, name } of ONLINE_PAPERS) {
-  let t = null; try { t = await tallyOnline(code, D); } catch (e) { console.log(`온라인 결산 실패(${name}): ${e.message}`); }
-  const base = { group: "온라인결산", source: `${name} 온라인`, label: name };
-  if (!t) { results.push({ ...base, total: 0, items: [], note: "온라인 결산 실패 — 네이버 목록을 읽지 못함" }); continue; }
-  console.log(`온라인 결산 ${name}: ${t.total}건 · 언급 ${t.mentions.length}건 · 못 읽음 ${t.unread}건`);
-  results.push({ ...base, total: t.total, items: t.mentions.map(a => ({ ...a, kw: true, srcName: `${name}(온라인)` })),
-    ...(t.unread ? { note: `온라인 결산: 본문을 못 읽은 기사 ${t.unread}건 — 언급 수가 그만큼 모자랄 수 있음` } : {}) });
-}
-
 // ===== 키워드 스캔 1단계: 수집기사 제목 매치 (정확·오탐 없음) =====
 // ※ 본문 언급은 아래 네이버 24시간 창 검색이 담당 — 네이버는 기사 '본문만' 색인하므로
 //   페이지 사이드바("많이 본 뉴스" 등)로 인한 오탐이 원천적으로 없다.
@@ -436,7 +392,7 @@ if (KEYWORDS.length) {
 }
 
 // ===== 키워드 스캔 2단계: 24시간 창 전체매체 검색 (네이버 뉴스 API) =====
-// 전날 22:01 ~ 당일 22:01 사이 발행된, 우리 모니터링 9개 매체의 키워드 언급(제목+본문) 기사 전부.
+// 전날 22:01 ~ 당일 22:01 사이 발행된, 우리 모니터링 방송 7개사의 키워드 언급(제목+본문) 기사 전부.
 if (KEYWORDS.length && process.env.NAVER_ID && process.env.NAVER_SECRET) {
   const KW_DOMAINS = [
     { host: "news.kbs.co.kr",  name: "KBS" },
@@ -446,8 +402,6 @@ if (KEYWORDS.length && process.env.NAVER_ID && process.env.NAVER_SECRET) {
     { host: "tvchosun.com",    name: "TV조선" },
     { host: "knn.co.kr",       name: "KNN" },
     { host: "busanmbc.co.kr",  name: "부산MBC" },
-    { host: "kookje.co.kr",    name: "국제신문" },
-    { host: "busan.com",       name: "부산일보" },
   ];
   const end   = new Date(`${D_DASH}T22:01:00+09:00`);
   const start = new Date(end.getTime() - 24 * 3600 * 1000);
@@ -486,11 +440,10 @@ if (KEYWORDS.length && process.env.NAVER_ID && process.env.NAVER_SECRET) {
     const byKey = new Map();
     for (const s of results) for (const it of s.items) byKey.set(keyOf(it.url), it);
     const freshList = [];
-    // (11/5) 부산 2개지의 온라인 언급은 위 온라인 결산이 전수로 세므로 여기선 지면 칸 표시만 한다(전날 밤 기사까지 섞여 결산과 어긋나지 않게).
     for (const w of winItems) {
       const k = keyOf(w.url);
       if (byKey.has(k)) byKey.get(k).kw = true;
-      else if (w.srcName !== "국제신문" && w.srcName !== "부산일보") freshList.push(w);
+      else freshList.push(w);
     }
     const dedup = [...new Map(freshList.map(it => [keyOf(it.url), it])).values()];
     results.push({ group: "키워드검색", source: `${KEYWORDS.join("·")} 24시간(전체매체)`, items: dedup });

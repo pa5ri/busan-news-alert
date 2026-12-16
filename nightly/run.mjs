@@ -22,9 +22,9 @@ const fstamp = dDash.replace(/-/g,"");
 const byName = Object.fromEntries(sources.map(s => [s.source, s]));
 const central = ["KBS 뉴스9","MBC 뉴스데스크","SBS 8뉴스","JTBC 뉴스룸","TV조선 뉴스9"];
 const busan   = ["KBS부산 뉴스9","부산MBC 뉴스데스크","KNN 뉴스아이","SBS 부산관련"];
-const paper   = ["부산일보","국제신문"];   // (11/5) 내일 자 지면 예고
+// (12/17 사용자) 지면(내일 자 예고)·온라인 결산은 뺐다 — 중앙방송·부산방송만.
 const cnt = n => byName[n]?.items.length || 0;
-const total = [...central, ...busan, ...paper].reduce((a,n)=>a+cnt(n), 0);
+const total = [...central, ...busan].reduce((a,n)=>a+cnt(n), 0);
 const line = n => {
   const s = byName[n];
   const warn = s?.note && s.items.length === 0 && !/\(정상\)$/.test(s.note) ? " ⚠" : "";
@@ -34,12 +34,12 @@ const line = n => {
 // "(정상)"으로 끝나는 노트는 안내(ℹ️)로, 나머지는 경고(⚠)로 표시
 const notes = sources.filter(s => s.note).map(s => `${/\(정상\)$/.test(s.note) ? "ℹ️" : "⚠"} ${s.source}: ${s.note}`).join("\n");
 const KW = data.keywords || [];
-// (11/5) 지면 칸(내일 자)과 온라인 결산에 같은 기사가 있으면 한 번만 센다 — 제목 앞 [N면]을 떼고 비교
+// 같은 리포트가 메인뉴스 칸과 24시간 검색에 함께 잡히면 한 번만 센다(제목 앞 14자 비교). 순서는 중앙방송 → 부산방송 → 그 밖(24시간 검색).
 const kwSeen = new Set();
-const kwHits = sources.flatMap(s => s.items.filter(it => it.kw).map(it => ({ src: it.srcName || s.source, ...it })))
+const GROUP_ORDER = ["중앙방송", "부산방송"];
+const gi = g => { const i = GROUP_ORDER.indexOf(g); return i < 0 ? GROUP_ORDER.length : i; };
+const kwHits = [...sources].sort((a, b) => gi(a.group) - gi(b.group)).flatMap(s => s.items.filter(it => it.kw).map(it => ({ src: it.srcName || s.source, ...it })))
   .filter(h => { const k = String(h.title).replace(/^\[[^\]]*\]\s*/, "").replace(/[^0-9A-Za-z가-힣]/g, "").slice(0, 14); if (kwSeen.has(k)) return false; kwSeen.add(k); return true; });
-const online = sources.filter(s => s.group === "온라인결산");
-const onlineLine = s => `· ${s.label}: ${s.note && !s.total ? "집계 실패 ⚠" : `${s.total}건`}${s.items.length ? ` <b>(언급 ${s.items.length}건)</b>` : ""}`;
 const kwLine = KW.length ? `🔎 <b>${KW.join("·")} 언급: ${kwHits.length}건</b>` : "";
 
 const caption = [
@@ -49,9 +49,6 @@ const caption = [
   `[중앙방송]`, ...central.map(line),
   ``,
   `[부산방송]`, ...busan.map(line),
-  ``,
-  `[지면]`, ...paper.map(line),
-  ...(online.length ? [``, `[온라인 결산 · 오늘 네이버 송고]`, ...online.map(onlineLine)] : []),
   notes ? `\n${notes}` : "",
 ].join("\n").trim();
 
@@ -59,13 +56,16 @@ const file = `부산_뉴스모니터링_${fstamp}.xlsx`;
 console.log("③ 텔레그램 전송…");
 await sendDocument(file, caption);
 
-// 키워드 언급 기사: 제목 목록을 별도 메시지로 (제목 클릭 → 기사)
+// 키워드 언급 리포트: 같은 방에 「매체 · 제목 / 주소」로 정리한다(12/17 사용자 — 복사해 붙이기 쉽게 주소를 글자 그대로 둔다. 그전엔 제목에 링크를 숨겼다).
+//   전량을 싣고, 길면 3,500자쯤에서 다음 장으로 넘긴다(그전엔 25건에서 잘랐다).
 if (KW.length && kwHits.length) {
   const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-  const lines = kwHits.slice(0, 25).map((h, i) =>
-    `${i+1}. <a href="${h.url}">${esc(String(h.title).slice(0, 60))}</a> — ${h.src}`);
-  if (kwHits.length > 25) lines.push(`… 외 ${kwHits.length - 25}건 (엑셀 탭 참조)`);
-  await sendMessage(`🔎 <b>${KW.join("·")} 언급 기사 (${kwHits.length}건)</b>\n${lines.join("\n")}`);
+  const clean = u => String(u).replace(/&recCode=.*$/, "").replace(/&invenCode=.*$/, "");
+  const blocks = kwHits.map((h, i) => `${i+1}. [${esc(h.src)}] ${esc(String(h.title).replace(/\s+/g, " ").trim())}\n${esc(clean(h.url))}`);
+  const head = `🔎 <b>${KW.join("·")} 언급 (${kwHits.length}건)</b>`;
+  const pages = [[]];
+  for (const b of blocks) { const cur = pages[pages.length - 1]; if (cur.length && cur.join("\n\n").length + b.length > 3500) pages.push([b]); else cur.push(b); }
+  for (let p = 0; p < pages.length; p++) await sendMessage(`${head}${pages.length > 1 ? ` ${p + 1}/${pages.length}` : ""}\n\n${pages[p].join("\n\n")}`);
 }
 
 // (2026-11-02) 언급 기사 가운데 시장 인터뷰를 〈인터뷰〉 방으로 교차 발송.
@@ -94,7 +94,7 @@ async function crossInterview(hits) {
     const key = link.replace(/[?#].*$/, ""), orig = String(h.url || "").replace(/[?#].*$/, "");
     if (!key || seenNow.has(key) || [...sent].some(s => s.replace(/[?#].*$/, "") === key || (orig && s.includes(orig)))) continue;
     seenNow.add(key);
-    await new Promise(r => setTimeout(r, 800));   // (11/22) 온라인 결산 직후라 천천히 — 연달아 읽다 429로 판별을 못 한 건이 있었다
+    await new Promise(r => setTimeout(r, 800));   // (11/22) 천천히 — 연달아 읽다 429로 판별을 못 한 건이 있었다
     const c = await interviewCheck(link, String(h.src).split(/[ (]/)[0]);
     console.log(`  인터뷰 교차 확인: ${String(h.title).slice(0, 40)} → ${c.ok ? "인터뷰" : "아님"}(${c.why})`);
     if (!c.ok || process.env.DRY_IV) continue;

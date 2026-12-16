@@ -1,4 +1,4 @@
-// 매트릭스형 3탭 xlsx: 중앙방송/부산방송/지면 (매체=열, 기사=세로 셀, 전량)
+// 매트릭스형 xlsx: 중앙방송/부산방송 2탭 + 키워드 언급 탭 (매체=열, 기사=세로 셀, 전량). 지면 탭은 12/17에 뺐다(사용자).
 import ExcelJS from "exceljs";
 import { readFileSync } from "node:fs";
 
@@ -14,7 +14,6 @@ const fstamp = dateStr.slice(0,10).replace(/\./g,"");
 const LAYOUT = {
   "중앙방송": ["KBS 뉴스9","MBC 뉴스데스크","SBS 8뉴스","JTBC 뉴스룸","TV조선 뉴스9"],
   "부산방송": ["KBS부산 뉴스9","부산MBC 뉴스데스크","KNN 뉴스아이","SBS 부산관련"],
-  "지면": ["부산일보","국제신문"],   // 내일 자 지면 예고(11/5 사용자 결정, nightly/paper-tomorrow.mjs)
 };
 const byName = Object.fromEntries(bc.map(s => [s.source, s]));
 
@@ -22,7 +21,6 @@ const COLORS = {
   "KBS 뉴스9":"FF1A5FB4","MBC 뉴스데스크":"FF1A5FB4","SBS 8뉴스":"FF1A5FB4",
   "JTBC 뉴스룸":"FF6A1B9A","TV조선 뉴스9":"FF6A1B9A",
   "KBS부산 뉴스9":"FF00796B","부산MBC 뉴스데스크":"FF00796B","KNN 뉴스아이":"FF00796B","SBS 부산관련":"FF00796B",
-  "국제신문":"FF2E7D32","부산일보":"FF2E7D32",
 };
 
 const wb = new ExcelJS.Workbook();
@@ -74,7 +72,7 @@ for (const [tabName, cols] of Object.entries(LAYOUT)) {
 const KW = data.keywords || [];
 if (KW.length) {
   const kwItems = [];
-  const kwSeen = new Set();   // (11/5) 지면 칸과 온라인 결산에 같은 기사가 있으면 한 번만 — 보고 문구(run.mjs)와 같은 기준
+  const kwSeen = new Set();   // 같은 리포트가 두 칸에 잡히면 한 번만 — 보고 문구(run.mjs)와 같은 기준
   for (const s of bc) for (const it of s.items) if (it.kw) {
     const k = String(it.title).replace(/^\[[^\]]*\]\s*/, "").replace(/[^0-9A-Za-z가-힣]/g, "").slice(0, 14);
     if (kwSeen.has(k)) continue; kwSeen.add(k);
