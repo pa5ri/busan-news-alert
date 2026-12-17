@@ -42,7 +42,7 @@ const kwHits = [...sources].sort((a, b) => gi(a.group) - gi(b.group)).flatMap(s 
   .filter(h => { const k = String(h.title).replace(/^\[[^\]]*\]\s*/, "").replace(/[^0-9A-Za-z가-힣]/g, "").slice(0, 14); if (kwSeen.has(k)) return false; kwSeen.add(k); return true; });
 const kwLine = KW.length ? `🔎 <b>${KW.join("·")} 언급: ${kwHits.length}건</b>` : "";
 
-const caption = [
+const summary = [
   `📡 <b>${dateStr} 뉴스 모니터링</b>  총 ${total}건`,
   kwLine,
   ``,
@@ -52,20 +52,26 @@ const caption = [
   notes ? `\n${notes}` : "",
 ].join("\n").trim();
 
+// 전재수 언급 리포트: 집계 아래에 「[매체] 제목 / 주소」로 붙여 한 장으로 보낸다(12/17 사용자).
+//   주소는 제목 뒤에 숨기지 않고 글자 그대로 — 복사해 붙이기 쉽게. 전량을 싣는다(그전엔 따로 한 장, 25건에서 잘랐다).
+const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const cleanUrl = u => String(u).replace(/&recCode=.*$/, "").replace(/&invenCode=.*$/, "");
+const blocks = (KW.length ? kwHits : []).map((h, i) => `${i+1}. [${esc(h.src)}] ${esc(String(h.title).replace(/\s+/g, " ").trim())}\n${esc(cleanUrl(h.url))}`);
+const linkHead = `🔗 <b>${KW.join("·")} 언급 링크</b>`;
+const full = blocks.length ? `${summary}\n\n${linkHead}\n\n${blocks.join("\n\n")}` : summary;
+const visible = t => t.replace(/<[^>]+>/g, "").replace(/&(amp|lt|gt);/g, "&").length;   // 텔레그램 한도는 태그를 뺀 보이는 글자 기준
+
 const file = `부산_뉴스모니터링_${fstamp}.xlsx`;
 console.log("③ 텔레그램 전송…");
-await sendDocument(file, caption);
-
-// 키워드 언급 리포트: 같은 방에 「매체 · 제목 / 주소」로 정리한다(12/17 사용자 — 복사해 붙이기 쉽게 주소를 글자 그대로 둔다. 그전엔 제목에 링크를 숨겼다).
-//   전량을 싣고, 길면 3,500자쯤에서 다음 장으로 넘긴다(그전엔 25건에서 잘랐다).
-if (KW.length && kwHits.length) {
-  const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-  const clean = u => String(u).replace(/&recCode=.*$/, "").replace(/&invenCode=.*$/, "");
-  const blocks = kwHits.map((h, i) => `${i+1}. [${esc(h.src)}] ${esc(String(h.title).replace(/\s+/g, " ").trim())}\n${esc(clean(h.url))}`);
-  const head = `🔎 <b>${KW.join("·")} 언급 (${kwHits.length}건)</b>`;
-  const pages = [[]];
-  for (const b of blocks) { const cur = pages[pages.length - 1]; if (cur.length && cur.join("\n\n").length + b.length > 3500) pages.push([b]); else cur.push(b); }
-  for (let p = 0; p < pages.length; p++) await sendMessage(`${head}${pages.length > 1 ? ` ${p + 1}/${pages.length}` : ""}\n\n${pages[p].join("\n\n")}`);
+if (visible(full) <= 1000) {
+  // 엑셀 설명글 한도(1,024자) 안이면 엑셀 한 장에 집계와 링크를 모두 싣는다
+  await sendDocument(file, full);
+} else {
+  // 언급이 많아 설명글 한도를 넘는 날: 집계+링크를 글 한 장으로(4,096자 한도, 넘치면 이어서) 보내고 엑셀은 한 줄 설명으로 뒤에 붙인다
+  const pages = [summary + (blocks.length ? `\n\n${linkHead}` : "")];
+  for (const b of blocks) { const k = pages.length - 1; if (visible(pages[k]) + b.length + 2 > 3800) pages.push(`${linkHead} (이어서)\n\n${b}`); else pages[k] += "\n\n" + b; }
+  for (const p of pages) await sendMessage(p);
+  await sendDocument(file, `📎 ${dateStr} 방송 뉴스 전체 목록(엑셀)`);
 }
 
 // (2026-11-02) 언급 기사 가운데 시장 인터뷰를 〈인터뷰〉 방으로 교차 발송.
