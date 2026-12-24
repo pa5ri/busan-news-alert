@@ -1,0 +1,44 @@
+name: 수집 경로 비교 시험 (네이버 API 변경 대비)
+
+# 2027-01-25 네이버 검색 API 변경(20건·최신순 폐지) 대비 — 발송·상태 저장 없이 기록만. 판단이 서면 이 파일과 feed-compare.mjs는 지운다.
+on:
+  schedule:
+    - cron: "10 23 * * *"   # 08:10 KST
+    - cron: "10 2 * * *"    # 11:10 KST
+    - cron: "10 6 * * *"    # 15:10 KST
+    - cron: "10 10 * * *"   # 19:10 KST
+  workflow_dispatch:
+    inputs:
+      dur_min:
+        description: "시험 시간(분)"
+        required: false
+        default: "50"
+
+concurrency:
+  group: feed-compare
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 세 경로 나란히 읽기
+        env:
+          NAVER_ID: ${{ secrets.NAVER_ID }}
+          NAVER_SECRET: ${{ secrets.NAVER_SECRET }}
+          DUR_MIN: ${{ inputs.dur_min || '50' }}
+        run: node feed-compare.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: feed-compare-${{ github.run_id }}
+          path: feed-compare-result.json
+          if-no-files-found: ignore
