@@ -3,6 +3,7 @@
 // 안에서 최근 45일분을 다시 긁어 분류한다. 발송 여부는 복원할 수 없어 sent:null, via:"소급"으로 표시.
 import { appendFileSync, mkdirSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { pollKind, specialKind } from "./category.mjs";
+import { naverNews } from "./naver.mjs";
 
 const { NAVER_ID, NAVER_SECRET } = process.env;
 const H = { "X-NCP-APIGW-API-KEY-ID": NAVER_ID, "X-NCP-APIGW-API-KEY": NAVER_SECRET };
@@ -31,9 +32,9 @@ function put(dir, it, extra) {
 }
 async function* search(q) {
   for (let start = 1; start <= 901; start += 100) {
-    const r = await fetch(`https://naverapihub.apigw.ntruss.com/search/v1/news?query=${encodeURIComponent(q)}&display=100&start=${start}&sort=date`, { headers: H });
+    const r = await naverNews(H, q, { offset: start - 1, newWant: 100 });
     if (!r.ok) { console.error(`검색 실패(${q}, ${start}):`, r.status); return; }
-    const items = (await r.json()).items || [];
+    const items = r.items;
     let old = 0;
     for (const it of items) {
       if (Date.now() - new Date(it.pubDate).getTime() > MAX_AGE) { old++; continue; }

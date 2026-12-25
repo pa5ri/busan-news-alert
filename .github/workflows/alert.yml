@@ -41,6 +41,8 @@ jobs:
           TG_TOPICS_OVERRIDE: ${{ vars.TG_TOPICS_OVERRIDE }}   # 11/26 방 번호 덮어쓰기(저장소 변수)
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           BRIEF_NOW: ${{ inputs.brief_now == 'true' && '1' || '' }}
+          FEED_MODE: ${{ vars.FEED_MODE }}     # (12/25) 언론사 직접 수집: 비우면 shadow(기록만) · live(본체로 사용) · off
+          NAVER_MODE: ${{ vars.NAVER_MODE }}   # (12/25) 비우면 2027-01-25 16시에 스스로 새 조건으로 · new(미리 전환) · old
           POLL_INTERVAL_SEC: "120"
           POLL_DURATION_MIN: "58"
           GH_TOKEN: ${{ github.token }}

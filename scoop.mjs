@@ -4,6 +4,7 @@
 // 저장: scoop/YYYY-MM-DD.jsonl — 제목·링크·매체·A/B/C·의원·기관·근거 문장 발췌(200자). 리포가 공개라 **본문 전체는 저장하지 않는다**(링크로 재조회).
 // 출처: 네이버 뉴스 검색 API(여론조사 패스와 같은 키), 검색어 '[단독]' 최신순 300건. 2시간 간격. 본문은 n.news.naver.com의 dic_area.
 import { existsSync, mkdirSync, appendFileSync, readFileSync } from "node:fs";
+import { naverNews } from "./naver.mjs";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
 const strip = s => String(s).replace(/<[^>]+>/g, "").replace(/&quot;|&#034;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&apos;|&#39;/g, "'").replace(/\s+/g, " ").trim();
@@ -105,10 +106,10 @@ export async function runScoopPass({ naverH, state, pressInfo, log = console.log
   const items = [];
   for (const start of [1, 101, 201]) {
     try {
-      const r = await fetch(`https://naverapihub.apigw.ntruss.com/search/v1/news?query=${encodeURIComponent("[단독]")}&display=100&start=${start}&sort=date`, { headers: naverH });
-      if (!r.ok) { log(`단독 검색 실패(${start}): ${r.status}`); break; }
-      const j = await r.json(); items.push(...(j.items || []));
-      if ((j.items || []).length < 100) break;
+      const r = await naverNews(naverH, "[단독]", { offset: start - 1, newWant: 60 });   // 새 조건: 60건 한 번
+      if (!r.ok) { if (!r.skipped) log(`단독 검색 실패(${start}): ${r.status}`); break; }
+      items.push(...r.items);
+      if (r.items.length < 100) break;
     } catch (e) { log(`단독 검색 오류: ${e.message}`); break; }
   }
   let added = 0, bodies = 0, skippedEnt = 0;

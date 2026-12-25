@@ -9,6 +9,8 @@ import { checkEditorials } from "./editorials.mjs";
 import { buildFrontpage, buildEditionMessages, LOCAL_PAPERS, buildEvening, buildMentionDigest, NATIONAL_PAPERS, EVENING_NATIONAL, scanMentions } from "./frontpage.mjs";
 import { isInterviewBody, interviewCheck, RE_MAYOR_QUOTE, RE_IV_TITLE } from "./interview.mjs";
 import { runScoopPass, buildScoopDaily } from "./scoop.mjs";
+import { naverNews, naverMode, naverStat, loadNaverStat, dumpNaverStat, NAVER_DAILY_WARN } from "./naver.mjs";
+import { collectFeeds } from "./feeds.mjs";
 import { categorize, CAT_EMOJI, isScoop, isExclusive, isBusanRelevant, specialKind, SPECIAL_EMOJI, partyChief, councilNews, councilMembers, socialSub, isAgenda, pollKind, chiefHomonym, riskNews, agendaTerms, agendaAdd, agendaRemove, agendaHit, BUSAN_PLACE, BUSAN_ORG } from "./category.mjs";
 
 const KEYWORD = "부산";
@@ -96,6 +98,7 @@ if (existsSync(STATE_FILE)) { try { state = JSON.parse(readFileSync(STATE_FILE, 
 state.ordSno = Math.max(state.ordSno || 0, 79604);
 state.ordBill = Math.max(state.ordBill || 0, 16917);
 state.ordBillSampled = true;
+loadNaverStat(state.naverCalls);
 const seen = new Set(state.seen || []);
 const seenTitles = new Set(state.titles || []);
 // 시당위원장 방 전용 중복 방지 — 인물 전용 검색(2차 패스)과 부산 검색(본 패스)이 같은 기사를 각각 집어올 수 있다
@@ -515,6 +518,12 @@ function saveState() {
     ordFailWarned: !!state.ordFailWarned,
     cityLawSeen: state.cityLawSeen,          // 없으면(첫 실행 전) 저장하지 않는다 — 첫 실행을 가리는 표지
     cityLawFail: state.cityLawFail || {},
+    naverCalls: dumpNaverStat(),
+    feedSeen: (state.feedSeen || []).slice(-6000),
+    feedInit: !!state.feedInit,
+    feedLiveInit: !!state.feedLiveInit,
+    feedFail: state.feedFail || {},
+    watch: state.watch || {},
     updated: new Date().toISOString(),
   }));
 }
@@ -535,10 +544,108 @@ const sendLaw = sendVia(ORD_TOKEN, "입법예고");
 const sendBill = sendVia(BILL_TOKEN, "의안정보");
 const sendCityLaw = sendVia(ORD_TOKEN, "시청입법예고");   // (12/9) 부산시청(집행부) 입법예고 방 — 번호는 vars.TG_TOPICS_OVERRIDE
 
+// ---- 수집 감시·언론사 직접 수집 (12/25, 네이버 검색 API 변경 대비) ----
+// FEED_MODE(저장소 변수): off=끔 · shadow=발송 없이 기록만(기본) · live=본체 입구로 사용.
+//   shadow: archive/shadow/날짜.jsonl 에 쌓아 네이버 수집분과 대조한다(shadow-report.mjs).
+//   live  : 직접 수집분이 「부산」 검색 결과와 같은 길(묶기·중복 제거·분야·발송)을 탄다.
+const FEED_MODE = ["off", "shadow", "live"].includes((process.env.FEED_MODE || "").trim()) ? process.env.FEED_MODE.trim() : "shadow";
+const FEED_INTERVAL_MS = 5 * 60e3;            // 매체당 5분에 한 번
+let mainLast = 0, feedLast = 0, feedCache = [];
+state.watch = state.watch || {};
+state.feedFail = state.feedFail || {};
+const feedSeen = new Set(state.feedSeen || []);
+const feedKey = it => String(it.link).replace(/^https?:\/\/(www\.)?/, "").replace(/#.*$/, "");
+const kstHour = () => new Date(Date.now() + 9 * 3600e3).getUTCHours();
+// 경보는 한 사안에 한 번, 풀리면 한 번. 방이 조용히 멈추는 일을 막는다.
+async function watchAlert(key, bad, onMsg, offMsg) {
+  const w = state.watch;
+  if (bad && !w[key]) { w[key] = Date.now(); await sendCat("단독·속보", `⚠️ <b>[수집 경보]</b>\n${onMsg}`); saveState(); }
+  else if (!bad && w[key]) { const min = Math.round((Date.now() - w[key]) / 60e3); delete w[key]; if (offMsg) await sendCat("단독·속보", `✅ <b>[수집 복구]</b>\n${offMsg} (${min}분 만에)`); saveState(); }
+}
+async function watchNaver() {
+  try {
+    await watchAlert("naver", naverStat.failRun >= 3,
+      `네이버 검색이 연속 ${naverStat.failRun}회 실패했습니다(응답 ${naverStat.lastStatus || "없음"}${naverStat.lastWhy ? " · " + esc(naverStat.lastWhy) : ""}). 네이버로 받는 방이 멈춥니다.${FEED_MODE === "live" ? " 언론사 직접 수집은 계속 돕니다." : ""}`,
+      "네이버 검색이 다시 응답합니다");
+    await watchAlert("naverBudget", naverMode() === "new" && naverStat.n >= NAVER_DAILY_WARN,
+      `오늘 네이버 호출이 ${naverStat.n}건입니다(한도 5,000건). 4,000건에서 오늘 호출을 멈춥니다.`, "");
+  } catch (e) { console.error("수집 경보 오류:", e.message); }
+}
+// 낮(07~22시)에 60분 동안 새 기사가 한 건도 없으면 알린다 — 어느 입구가 죽었든 잡는 마지막 그물.
+let lastFreshAt = Date.now();
+async function watchSilence(fresh) {
+  if (fresh > 0) lastFreshAt = Date.now();
+  const h = kstHour();
+  try { await watchAlert("silence", h >= 7 && h < 22 && Date.now() - lastFreshAt > 60 * 60e3,
+    "낮 시간인데 60분째 새 기사가 한 건도 들어오지 않습니다. 수집 입구가 막혔을 수 있습니다.", "새 기사가 다시 들어옵니다"); }
+  catch (e) { console.error("무소식 경보 오류:", e.message); }
+}
+async function readFeeds() {
+  const { items, report } = await collectFeeds();
+  const bad = [];
+  for (const r of report) {
+    if (r.ok) delete state.feedFail[r.url];
+    else { state.feedFail[r.url] = state.feedFail[r.url] || Date.now(); if (Date.now() - state.feedFail[r.url] > 6 * 3600e3) bad.push(`${r.name}(${r.why})`); }
+  }
+  const okN = report.filter(r => r.ok).length;
+  try { await watchAlert("feeds", bad.length > 0 || okN < report.length / 2,
+    okN < report.length / 2 ? `언론사 직접 수집 ${report.length}곳 중 ${okN}곳만 응답합니다.` : `언론사 직접 수집이 6시간 넘게 실패한 곳: ${esc(bad.join(", "))}. feeds.mjs의 주소를 확인해야 합니다.`,
+    "언론사 직접 수집이 정상으로 돌아왔습니다"); } catch (e) { console.error("직접 수집 경보 오류:", e.message); }
+  return { items, okN, total: report.length };
+}
+// shadow: 새로 본 기사를 발송 없이 기록만.
+async function runFeedShadow() {
+  if (FEED_MODE !== "shadow" || Date.now() - feedLast < FEED_INTERVAL_MS) return;
+  feedLast = Date.now();
+  const { items, okN, total } = await readFeeds();
+  let added = 0;
+  for (const it of items) {
+    const k = feedKey(it);
+    if (feedSeen.has(k)) continue;
+    feedSeen.add(k);
+    if (!state.feedInit) continue;                     // 첫 회차는 밀린 것을 기록하지 않는다
+    try {
+      mkdirSync("archive/shadow", { recursive: true });
+      appendFileSync(`archive/shadow/${kstDate(0)}.jsonl`, JSON.stringify({ t: it.title, src: it.feed, pub: it.pubDate, url: it.link, ctx: it.description.slice(0, 200), at: new Date().toISOString() }) + "\n");
+      added++;
+    } catch (e) { console.error("직접 수집 기록 실패:", e.message); }
+  }
+  state.feedInit = true; state.feedSeen = [...feedSeen];
+  console.log(`  직접 수집(기록만): 피드 ${okN}/${total} · 걸린 기사 ${items.length} · 새로 기록 ${added}`);
+}
+// live: 5분마다 새로 읽고, 그 사이 회차에는 빈 목록. 전환 첫 회차는 밀린 것을 흘려보내 한꺼번에 쏟아지지 않게 한다.
+async function liveFeedItems() {
+  if (Date.now() - feedLast < FEED_INTERVAL_MS) return [];
+  feedLast = Date.now();
+  try {
+    const { items, okN, total } = await readFeeds();
+    const out = [];
+    for (const it of items) {
+      const k = feedKey(it);
+      if (feedSeen.has(k)) continue;
+      feedSeen.add(k);
+      if (!state.feedLiveInit) { seen.add(keyOf(it)); continue; }
+      const age = Date.now() - Date.parse(it.pubDate || 0);
+      if (!(age < 12 * 3600e3)) continue;               // 발행 시각이 없거나 12시간 넘은 것은 건너뜀
+      out.push(it);
+    }
+    state.feedLiveInit = true; state.feedSeen = [...feedSeen];
+    console.log(`  직접 수집: 피드 ${okN}/${total} · 걸린 기사 ${items.length} · 새 기사 ${out.length}`);
+    return out;
+  } catch (e) { console.error("직접 수집 오류:", e.message); return []; }
+}
+
 // ---- 1회 폴링 ----
 async function runOnce() {
-  const r = await fetch(`https://naverapihub.apigw.ntruss.com/search/v1/news?query=${encodeURIComponent(KEYWORD)}&display=100&start=1&sort=date`, { headers: naverH });
-  const j = await r.json();
+  // (12/25) 네이버 호출은 naver.mjs를 거친다 — 응답 상태를 확인하고(예전엔 오류도 "0건"으로 지나갔다) 하루 호출을 센다.
+  // 새 조건(관련도순 20건)에서는 「부산」 검색이 새 기사를 못 올려 주므로 10분에 한 번만 부른다. 본체는 언론사 직접 수집(FEED_MODE=live).
+  let j = { items: [] };
+  if (naverMode() === "old" || Date.now() - mainLast >= 10 * 60e3) {
+    mainLast = Date.now();
+    const res = await naverNews(naverH, KEYWORD);
+    j = { items: res.items };
+  }
+  if (FEED_MODE === "live") j.items.push(...await liveFeedItems());
   // 수집 범위: ①제목에 부산(전 매체) ②본문에만 부산(주요 매체=도메인맵 등재처, 소음성 제목 제외)
   const items = (j.items || []).filter(it => {
     if (isEnt(it)) return false;                       // 연예 카테고리 제외
@@ -736,8 +843,11 @@ async function runOnce() {
     await send(`⏳ 신규 ${freshGroups.length}건 중 ${sent}건 전송 — 나머지는 이어서 처리됩니다.`);
 
   firstRun = false;
+  await watchSilence(freshGroups.length);
   await runChiefPass();
   await runPollPass();
+  await watchNaver();
+  try { await runFeedShadow(); } catch (e) { console.error("직접 수집(기록만) 오류:", e.message); }
   saveState();
 }
 
@@ -749,14 +859,14 @@ const CHIEF_QUERIES = [
   { q: "박홍배", topic: "민주당시당", emoji: "🔵", label: "민주당 부산시당" },
   { q: "이성권", topic: "국민의힘시당", emoji: "🔴", label: "국민의힘 부산시당" },
 ];
+let chiefLast = 0;
 async function runChiefPass() {
+  if (naverMode() === "new" && Date.now() - chiefLast < 4 * 60e3) return;   // 새 조건: 4분마다(하루 약 720건)
+  chiefLast = Date.now();
   for (const { q, topic, emoji, label } of CHIEF_QUERIES) {
-    let j;
-    try {
-      const r = await fetch(`https://naverapihub.apigw.ntruss.com/search/v1/news?query=${encodeURIComponent(q)}&display=100&start=1&sort=date`, { headers: naverH });
-      if (!r.ok) { console.error(`인물 검색 실패(${q}):`, r.status); continue; }
-      j = await r.json();
-    } catch (e) { console.error(`인물 검색 오류(${q}):`, e.message); continue; }
+    const res = await naverNews(naverH, q);
+    if (!res.ok) { if (!res.skipped) console.error(`인물 검색 실패(${q}):`, res.status, res.why || ""); continue; }
+    const j = { items: res.items };
 
     const fresh = [];
     for (const it of (j.items || []).reverse()) {          // 오래된 것부터
@@ -811,15 +921,12 @@ const POLL_QUERIES = [
   { q: "K-브랜드지수 광역자치단체장", want: "부산여론조사" }, { q: "도시 브랜드평판 부산", want: "부산여론조사" },   // 지수·평판(2026-09-19)
 ];
 async function runPollPass() {
-  if (Date.now() - pollLast < 10 * 60e3) return;
+  if (Date.now() - pollLast < (naverMode() === "new" ? 30 : 10) * 60e3) return;   // 새 조건: 30분마다(하루 약 384건)
   pollLast = Date.now();
   for (const { q, want } of POLL_QUERIES) {
-    let j;
-    try {
-      const r = await fetch(`https://naverapihub.apigw.ntruss.com/search/v1/news?query=${encodeURIComponent(q)}&display=100&start=1&sort=date`, { headers: naverH });
-      if (!r.ok) { console.error(`여론조사 검색 실패(${q}):`, r.status); continue; }
-      j = await r.json();
-    } catch (e) { console.error(`여론조사 검색 오류(${q}):`, e.message); continue; }
+    const res = await naverNews(naverH, q);
+    if (!res.ok) { if (!res.skipped) console.error(`여론조사 검색 실패(${q}):`, res.status, res.why || ""); continue; }
+    const j = { items: res.items };
     // 최초 가동: 부산 조사는 최근 45일(드물어서 방이 비지 않게), 중앙은 2일. 이후엔 3일 이내만.
     const idxInit = !state.pollIndexInit;   // 지수·평판 최초 1회는 45일 소급
     const maxAge = (firstRunPoll ? (want === "부산여론조사" ? 45 : 2) : 3) * 86400e3;
@@ -1498,12 +1605,10 @@ async function runJeonIndex() {
   const pages = state.jeonInit ? [1] : [1, 101, 201, 301, 401, 501, 601, 701, 801, 901];
   let added = 0; const fresh = [];
   for (const start of pages) {
-    let j;
-    try {
-      const r = await fetch(`https://naverapihub.apigw.ntruss.com/search/v1/news?query=${encodeURIComponent("전재수")}&display=100&start=${start}&sort=date`, { headers: naverH });
-      if (!r.ok) { console.error("전재수 색인 검색 실패:", r.status); break; }
-      j = await r.json();
-    } catch (e) { console.error("전재수 색인 오류:", e.message); break; }
+    const res = await naverNews(naverH, "전재수", { offset: start - 1, newWant: start === 1 ? 40 : 100 });   // 새 조건: 평소 40건(하루 약 288건)
+    if (!res.ok) { if (!res.skipped) console.error("전재수 색인 검색 실패:", res.status, res.why || ""); break; }
+    const j = { items: res.items };
+    if (!res.items.length) break;
     for (const it of j.items || []) {
       const url = it.originallink || it.link, k = normUrl(url);
       if (!k || jeonSeen.has(k)) continue;

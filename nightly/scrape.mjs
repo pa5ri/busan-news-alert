@@ -14,6 +14,7 @@
 //  JTBC 뉴스룸          → /program/NG10000002 전용판(video/NB), 페이지 날짜 검증 [프로그램+검증]
 import puppeteer from "puppeteer";
 import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
+import { naverNews } from "../naver.mjs";
 
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"; // 부산MBC 등 인증서 문제 사이트 본문 조회용
 
@@ -412,9 +413,9 @@ if (KEYWORDS.length && process.env.NAVER_ID && process.env.NAVER_SECRET) {
   try {
     for (const kw of KEYWORDS) {
       for (let startIdx = 1; startIdx <= 901; startIdx += 100) {
-        const u = `https://naverapihub.apigw.ntruss.com/search/v1/news?query=${encodeURIComponent(kw)}&display=100&start=${startIdx}&sort=date`;
-        const j = await (await fetch(u, { headers: naverH })).json();
-        const items = j.items || [];
+        const res = await naverNews(naverH, kw, { offset: startIdx - 1, newWant: 100 });   // 새 조건: 200건 창까지
+        if (!res.ok) console.error(`  네이버 검색 실패(${kw}, ${startIdx}):`, res.status, res.why || "");
+        const items = res.items;
         for (const it of items) {
           const pub = new Date(it.pubDate);
           if (!(pub > start && pub <= end)) continue;

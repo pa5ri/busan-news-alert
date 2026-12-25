@@ -81,6 +81,12 @@
 | archive/YYYY-MM-DD.jsonl | 전량 아카이브 {t,src,cat,pub,url,ctx}. 브리핑·대장·통계의 원천 |
 | archive/jeon/YYYY-MM-DD.jsonl | **전재수 언급 색인**(2026-08-23) — 10분마다 네이버 '전재수' 직접 검색 URL. 모집단 아님, 꼬리표용. 집계 규칙 = 제목·요약에 이름 OR 색인에 URL(`isJeon`). 요약문(200자)만 보면 언급의 36%를 놓친다(실측) |
 | CHANGELOG.md | 변경 이력. 맨 위에 추가 → changelog.yml이 「변경이력」 방에 자동 중계 |
+| naver.mjs | (12/25) 네이버 뉴스 검색 공통 호출부. 모든 네이버 호출이 여기를 거친다. 2027-01-25 16시에 스스로 새 조건(20건·관련도순)으로 전환, 하루 호출 계수·4,000건 정지. 저장소 변수 `NAVER_MODE`(new/old)로 강제 |
+| feeds.mjs | (12/25) 언론사 공식 RSS 27개 직접 수집. `FEEDS` 목록이 전부 — 주소가 바뀌면 여기만 고친다. `node feeds.mjs`로 피드별 응답 점검. 저장소 변수 `FEED_MODE`: 비움=shadow(`archive/shadow/`에 기록만) / live(본체 입구) / off |
+| shadow-report.mjs | (12/25) 네이버 수집분과 직접 수집 기록의 대조표. `node shadow-report.mjs 2026-12-26` |
+| feed-compare.mjs | (12/24) 네이버 새 조건·직접 수집 비교 시험(발송 없음). **1/22까지 삭제**(하루 약 2,400건 호출) |
+
+**수집 경보(12/25)**: 「단독·속보」 방에 ⚠️[수집 경보] — 네이버 검색 연속 3회 실패 / 낮 60분 무소식 / 직접 수집 6시간 실패(또는 절반 이상 무응답) / 새 조건에서 하루 3,500건 도달. 풀리면 ✅[수집 복구] 한 번. 상태는 `state.watch`.
 
 워크플로: alert.yml(본 루프+자가연쇄) / watchdog.yml(20분마다 루프 생존 확인, 죽었으면 재가동) / nightly.yml(가드로 하루 1회) / changelog.yml(CHANGELOG 푸시 시 맨 위 항목 중계).
 
