@@ -40,9 +40,15 @@ jobs:
             echo "KST ${h}시 — 방송 시간대(21~23시) 밖의 자동 실행이라 건너뜀"
             exit 0
           fi
-          # ② 오늘 밤 이미 성공 발송했으면 건너뜀
+          # ② 오늘 밤 이미 발송했으면 건너뜀
+          #    (12/25) "성공한 실행"이 아니라 "전송 단계를 마친 실행"을 센다 — 전송은 했는데 뒤 단계에서 실패로 끝난 실행이
+          #    0회로 세어져 같은 보고가 두 번 나갔다(11/28).
           today=$(date -u +%Y-%m-%d)
-          n=$(gh api "repos/${{ github.repository }}/actions/workflows/nightly.yml/runs?status=success&created=%3E${today}T12:30:00Z" -q '.total_count')
+          n=0
+          for id in $(gh api "repos/${{ github.repository }}/actions/workflows/nightly.yml/runs?status=completed&created=%3E${today}T12:30:00Z" -q '.workflow_runs[].id'); do
+            s=$(gh api "repos/${{ github.repository }}/actions/runs/$id/jobs" -q '[.jobs[].steps[] | select(.name | startswith("수집")) | .conclusion] | join(",")' || true)
+            case "$s" in *success*) n=$((n+1));; esac
+          done
           echo "already=$n" >> "$GITHUB_OUTPUT"
           echo "오늘 밤 성공 발송 횟수: $n"
       - uses: actions/setup-node@v4

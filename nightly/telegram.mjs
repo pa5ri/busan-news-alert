@@ -11,7 +11,10 @@ const API = t => `https://api.telegram.org/bot${TOKEN}/${t}`;
 // (2026-10-27) 봇을 실시간 봇 하나로 합치면서 22시대에 상시 루프와 같은 봇으로 동시에 보낸다 → 429면 retry_after만큼 기다렸다 재시도(최대 3회)
 async function post(method, makeBody, headers) {
   for (let i = 0; ; i++) {
-    const r = await fetch(API(method), { method: "POST", ...(headers ? { headers } : {}), body: makeBody() });
+    // (12/25) 접속 시간 초과 같은 통신 오류는 5초 쉬고 다시(최대 3회) — 12/24 첫 실행이 여기서 통째로 실패했다.
+    let r;
+    try { r = await fetch(API(method), { method: "POST", ...(headers ? { headers } : {}), body: makeBody() }); }
+    catch (e) { if (i >= 3) throw e; console.log(`  텔레그램 접속 오류(${e.cause?.code || e.message}) — 다시 시도 ${i + 1}/3`); await new Promise(res => setTimeout(res, 5000)); continue; }
     const j = await r.json();
     if (j.ok || j.error_code !== 429 || i >= 3) return j;
     await new Promise(res => setTimeout(res, ((j.parameters?.retry_after || 5) + 1) * 1000));
