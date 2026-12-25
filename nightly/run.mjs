@@ -43,6 +43,15 @@ const kwHits = [...sources].sort((a, b) => gi(a.group) - gi(b.group)).flatMap(s 
 // (12/25) 합계와 방송사별 (언급 n건)의 합이 어긋나 보이던 문제: 합계에는 메인뉴스 목록에 없는 방송사 홈페이지 기사(24시간 검색)도 들어간다.
 //   → 합계 옆에 내역을 적고, 방송사별 숫자도 아래 링크 목록(중복 제거 뒤)과 같은 기준으로 센다.
 const kwMain = kwHits.filter(h => h._main).length, kwOther = kwHits.length - kwMain;
+// (12/25) 사후 검증용 기록 — 합계·방송사별 숫자·링크 목록이 서로 맞는지 실행 기록만 보고 따질 수 있게 전부 남긴다.
+{
+  const marked = sources.flatMap(s => s.items.filter(it => it.kw).map(it => ({ source: s.source, title: it.title })));
+  console.log(` [언급 검증] 표시된 기사 ${marked.length}건 → 같은 제목 정리 뒤 ${kwHits.length}건 (메인뉴스 ${kwMain} + 메인뉴스 밖 ${kwOther})`);
+  for (const s of sources) { const n = kwHits.filter(h => h._source === s.source).length; if (n) console.log(`   · ${s.source}: ${n}건`); }
+  kwHits.forEach((h, i) => console.log(`   ${i + 1}. [${h.src}] ${String(h.title).slice(0, 60)} | ${h.url}`));
+  const kept = new Set(kwHits.map(h => h.url));
+  for (const s of sources) for (const it of s.items) if (it.kw && !kept.has(it.url)) console.log(`   (같은 제목이라 뺌) [${it.srcName || s.source}] ${String(it.title).slice(0, 60)} | ${it.url}`);
+}
 const kwLine = KW.length ? `🔎 <b>${KW.join("·")} 언급: ${kwHits.length}건</b>${kwOther ? ` (메인뉴스 ${kwMain} + 메인뉴스 밖 방송사 기사 ${kwOther})` : ""}` : "";
 
 const summary = [
