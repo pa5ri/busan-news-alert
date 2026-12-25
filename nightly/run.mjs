@@ -28,7 +28,7 @@ const total = [...central, ...busan].reduce((a,n)=>a+cnt(n), 0);
 const line = n => {
   const s = byName[n];
   const warn = s?.note && s.items.length === 0 && !/\(정상\)$/.test(s.note) ? " ⚠" : "";
-  const kwN = (s?.items || []).filter(it => it.kw).length;   // (2026-10-23) 매체별 전재수 언급 수를 옆에 — 0건이면 생략
+  const kwN = kwHits.filter(h => h._main && h._source === s?.source).length;   // (2026-10-23) 매체별 전재수 언급 수를 옆에 — 0건이면 생략
   return `· ${s?.label || n}: ${cnt(n)}건${kwN ? ` <b>(언급 ${kwN}건)</b>` : ""}${warn}`;
 };
 // "(정상)"으로 끝나는 노트는 안내(ℹ️)로, 나머지는 경고(⚠)로 표시
@@ -38,9 +38,12 @@ const KW = data.keywords || [];
 const kwSeen = new Set();
 const GROUP_ORDER = ["중앙방송", "부산방송"];
 const gi = g => { const i = GROUP_ORDER.indexOf(g); return i < 0 ? GROUP_ORDER.length : i; };
-const kwHits = [...sources].sort((a, b) => gi(a.group) - gi(b.group)).flatMap(s => s.items.filter(it => it.kw).map(it => ({ src: it.srcName || s.source, ...it })))
+const kwHits = [...sources].sort((a, b) => gi(a.group) - gi(b.group)).flatMap(s => s.items.filter(it => it.kw).map(it => ({ src: it.srcName || s.source, ...it, _source: s.source, _main: GROUP_ORDER.includes(s.group) })))
   .filter(h => { const k = String(h.title).replace(/^\[[^\]]*\]\s*/, "").replace(/[^0-9A-Za-z가-힣]/g, "").slice(0, 14); if (kwSeen.has(k)) return false; kwSeen.add(k); return true; });
-const kwLine = KW.length ? `🔎 <b>${KW.join("·")} 언급: ${kwHits.length}건</b>` : "";
+// (12/25) 합계와 방송사별 (언급 n건)의 합이 어긋나 보이던 문제: 합계에는 메인뉴스 목록에 없는 방송사 홈페이지 기사(24시간 검색)도 들어간다.
+//   → 합계 옆에 내역을 적고, 방송사별 숫자도 아래 링크 목록(중복 제거 뒤)과 같은 기준으로 센다.
+const kwMain = kwHits.filter(h => h._main).length, kwOther = kwHits.length - kwMain;
+const kwLine = KW.length ? `🔎 <b>${KW.join("·")} 언급: ${kwHits.length}건</b>${kwOther ? ` (메인뉴스 ${kwMain} + 메인뉴스 밖 방송사 기사 ${kwOther})` : ""}` : "";
 
 const summary = [
   `📡 <b>${dateStr} 뉴스 모니터링</b>  총 ${total}건`,
