@@ -9,6 +9,10 @@ on:
         description: "아침 브리핑을 지금 즉시 발송(7시대를 놓쳤을 때)"
         required: false
         default: ""
+      expect:
+        description: "(자동) 앞 회차가 올린 상태 커밋 — 새 회차가 이 커밋을 받았는지 확인한다"
+        required: false
+        default: ""
 
 concurrency:
   group: alert
@@ -28,6 +32,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.ref_name }}
+      # (12/31) 넘겨받을 때 확인: 앞 회차가 "이 커밋까지 올렸다"고 알려 준 것이 내 손에 있는지 본다. 없으면 10초마다 다시 받아 최대 2분.
+      #   깃허브가 방금 올린 것을 늦게 보여 줘도 낡은 장부로 발송을 시작하지 않게 한다. 크론·감시·수동 실행은 알려 준 커밋이 없어 건너뛴다.
+      - name: 앞 회차가 올린 장부를 받았는지 확인
+        env:
+          EXPECT: ${{ inputs.expect }}
+        run: |
+          if [ -z "$EXPECT" ]; then echo "넘겨받은 커밋 표시 없음 — 확인 생략"; exit 0; fi
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            git fetch -q --depth=50 origin "${{ github.ref_name }}" || true
+            if git merge-base --is-ancestor "$EXPECT" FETCH_HEAD 2>/dev/null; then
+              git reset -q --hard FETCH_HEAD
+              echo "앞 회차 장부 확인: $EXPECT"; exit 0
+            fi
+            echo "앞 회차 장부가 아직 안 보임 — 10초 뒤 다시 ($i/12)"; sleep 10
+          done
+          echo "::warning::앞 회차 장부를 2분 동안 받지 못했습니다 — 지금 받은 상태로 진행합니다(같은 글이 다시 나갈 수 있음)"
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -55,6 +75,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: node alert.mjs
       - name: 상태 저장(커밋)
+        id: save
         if: always()
         run: |
           git config user.name "busan-alert-bot"
@@ -64,10 +85,21 @@ jobs:
           git add state.json archive/ scoop/ issues.json agenda.json flags/ 2>/dev/null || git add state.json
           git diff --cached --quiet || git commit -m "state update [skip ci]"
           # 우리 state를 우선(-X theirs: 리베이스에서 재적용되는 우리 커밋 쪽)
-          git pull --rebase -X theirs || git rebase --abort || true
-          git push || true
+          # (12/31) 넘겨줄 때 확인: 올린 뒤 저장소의 가지 끝이 내 커밋과 같은지 본다. 다르면 다시 받아 올리기를 3번까지.
+          #   확인된 커밋만 다음 회차에 알려 준다(확인 못 하면 알려 주지 않는다 — 없는 커밋을 기다리게 하지 않으려고).
+          ok=""
+          for i in 1 2 3; do
+            git pull --rebase -X theirs || git rebase --abort || true
+            git push || true
+            head=$(git rev-parse HEAD)
+            remote=$(git ls-remote origin "refs/heads/${{ github.ref_name }}" | cut -f1)
+            if [ "$head" = "$remote" ]; then ok="$head"; echo "올리기 확인: $head"; break; fi
+            echo "올리기 확인 실패 ($i/3): 내 것 $head / 저장소 $remote — 5초 뒤 다시"; sleep 5
+          done
+          echo "pushed=$ok" >> "$GITHUB_OUTPUT"
       - name: 다음 루프 자가 연쇄 (크론 불신 대비)
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: sleep 5; gh workflow run alert.yml -R ${{ github.repository }} || true   # 방금 올린 상태가 깃허브에 퍼질 틈을 준다
+          PUSHED: ${{ steps.save.outputs.pushed }}
+        run: sleep 2; gh workflow run alert.yml -R ${{ github.repository }} ${PUSHED:+-f expect=$PUSHED} || true

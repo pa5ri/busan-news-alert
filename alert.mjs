@@ -182,6 +182,8 @@ const normTitle = t => strip(t)
 // ---- 상태 로드 ----
 let state = { seen: [], titles: [] };
 if (existsSync(STATE_FILE)) { try { state = JSON.parse(readFileSync(STATE_FILE, "utf8")); } catch {} }
+// (12/31) 넘겨받은 장부가 언제 저장된 것인지 남긴다 — 낡은 장부로 시작하면 지난 발송분이 다시 나간다(12/30 사고). 실행 기록에서 바로 보이게.
+if (state.savedAt) console.log(`장부 저장 시각: ${new Date(state.savedAt + 9 * 3600e3).toISOString().slice(5, 16).replace("T", " ")} KST (${Math.round((Date.now() - state.savedAt) / 60000)}분 전)`);
 // 의정 기준점 하한(2026-09-19 클라우드 복귀 시점): 그동안 로컬 PC가 79604/16917까지 발송했으므로
 // 클라우드의 옛 기준점(78748/16758)에서 다시 시작해 142건을 재발송하지 않게 한다.
 state.ordSno = Math.max(state.ordSno || 0, 79604);
@@ -583,6 +585,7 @@ function saveState() {
     topicAuto: state.topicAuto || {},
     jeonLast,
     jeonWideI: state.jeonWideI || 0,
+    savedAt: Date.now(),
     tgOffset: state.tgOffset || 0,
     briefOffset: state.briefOffset || 0,
     briefedFor: state.briefedFor || "",
