@@ -14,6 +14,8 @@ const QUERIES = (process.env.QUERIES || listOf("JEON_NEW_Q") + "|" + listOf("JEO
 const HOURS = Number(process.env.HOURS || 48);
 const strip = s => String(s || "").replace(/<[^>]+>/g, "").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;|&apos;/g, "'");
 const normU = u => String(u || "").replace(/^https?:\/\/(www\.)?/, "").replace(/#.*$/, "").replace(/\/$/, "");
+// 주소가 달라도(광고 추적 꼬리표·모바일 주소 등) 같은 기사면 제목으로 맞춘다 — 주소만 보면 잡은 기사를 놓친 것으로 잘못 셀 수 있다.
+const normT = t => strip(t).replace(/[^0-9A-Za-z가-힣]/g, "");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let calls = 0, errors = 0; const errSamples = [];
 async function naver(q, start) {
@@ -26,18 +28,20 @@ async function naver(q, start) {
   } catch (e) { errors++; if (errSamples.length < 5) errSamples.push(`${q}: ${e.message}`); return null; }
 }
 // 정답지: 최근 HOURS시간에 보도된 색인 기사
-const now = Date.now(), truth = new Map();
+const now = Date.now(), truth = new Map(), truthT = new Map();
 for (const f of fs.readdirSync("archive/jeon").filter(f => f.endsWith(".jsonl")).sort().slice(-4)) {
   for (const l of fs.readFileSync("archive/jeon/" + f, "utf8").split("\n").filter(Boolean)) {
     try {
       const r = JSON.parse(l); const pub = Date.parse(r.pub); if (!(now - pub < HOURS * 3600e3) || pub > now) continue;
       const rec = truth.get(normU(r.url)) || { u: r.url, t: r.t, pub: new Date(pub).toISOString(), ageH: (now - pub) / 3600e3, hit: {} };
       truth.set(normU(r.url), rec); if (r.link) truth.set(normU(r.link), rec);
+      const nt = normT(r.t); if (nt.length >= 12) truthT.set(nt, truthT.has(nt) && truthT.get(nt) !== rec ? null : rec);   // 같은 제목이 둘이면 쓰지 않는다
     } catch {}
   }
 }
 const rows = [...new Set(truth.values())];
 // 새 조건으로 검색어마다 200건까지
+const byTitle = new Set();   // 주소로는 못 맞추고 제목으로 맞춘 기사
 const recent = {};   // 검색어 → 관련도순 200건 가운데 최근 기사 수
 for (const q of QUERIES) {
   recent[q] = { got: 0, recent: 0, notInIndex: 0 };
@@ -45,7 +49,8 @@ for (const q of QUERIES) {
     const j = await naver(q, 1 + p * 20); if (!j || !j.items.length) break;
     j.items.forEach((it, i) => {
       const rank = p * 20 + i + 1; recent[q].got++;
-      const rec = truth.get(normU(it.originallink)) || truth.get(normU(it.link));
+      let rec = truth.get(normU(it.originallink)) || truth.get(normU(it.link));
+      if (!rec) { rec = truthT.get(normT(it.title)) || undefined; if (rec) byTitle.add(rec); }
       if (rec && !(rec.hit[q] <= rank)) rec.hit[q] = rank;
       const pub = Date.parse(it.pubDate);
       if (now - pub < HOURS * 3600e3) { recent[q].recent++; if (!rec && !/옥천/.test(strip(it.title) + strip(it.description))) recent[q].notInIndex++; }
@@ -57,7 +62,7 @@ for (const q of QUERIES) {
 const BUCKETS = [[0, 1], [1, 3], [3, 6], [6, 12], [12, 24], [24, 48]].filter(b => b[0] < HOURS);
 const pct = (a, b) => b ? `${Math.round(a / b * 100)}% (${a}/${b})` : "-";
 const lines = [`## 「전재수」 새 조건 포착률 — ${new Date(now + 9 * 3600e3).toISOString().slice(0, 16).replace("T", " ")} KST`, "",
-  `정답지: 지금 방식이 잡은 최근 ${HOURS}시간 기사 ${rows.length}건 · 네이버 호출 ${calls}회 · 오류 ${errors}회${errSamples.length ? " — " + errSamples.join(" / ") : ""}`, "",
+  `정답지: 지금 방식이 잡은 최근 ${HOURS}시간 기사 ${rows.length}건 · 네이버 호출 ${calls}회 · 제목으로 맞춘 기사 ${byTitle.size}건 · 오류 ${errors}회${errSamples.length ? " — " + errSamples.join(" / ") : ""}`, "",
   "### 검색어별 — 정답지 기사 중 새 조건으로 잡힌 비율(훑은 깊이별)", "| 검색어 | 20건 | 60건 | 100건 | 200건 | 관련도순 결과 중 최근 기사 | 그중 색인에 없는 것 |", "|---|---|---|---|---|---|---|"];
 const out = { at: new Date(now).toISOString(), hours: HOURS, truth: rows.length, calls, errors, errSamples, byQuery: {}, byAge: [], union: {} };
 for (const q of QUERIES) {
@@ -78,7 +83,8 @@ for (const [a, b] of BUCKETS) {
 const missed = rows.filter(r => !any(r, 200)).sort((x, y) => x.ageH - y.ageH);
 out.missed = missed.slice(0, 40).map(r => ({ ageH: +r.ageH.toFixed(1), t: r.t }));
 // 정답지 전 건의 기록(주소·보도 시각·검색어별 순위) — 여러 회차를 모아 jeon-miss.mjs로 "끝내 못 잡은 기사·늦게 잡힌 기사"를 가려낸다.
-out.rows = rows.map(r => ({ u: r.u, t: r.t, pub: r.pub, ageH: +r.ageH.toFixed(2), hit: r.hit }));
+out.byTitle = byTitle.size;
+out.rows = rows.map(r => ({ u: r.u, t: r.t, pub: r.pub, ageH: +r.ageH.toFixed(2), hit: r.hit, ...(byTitle.has(r) ? { viaTitle: 1 } : {}) }));
 lines.push("", `### 어느 검색어로도 200건 안에 없던 기사 ${missed.length}건 중 앞 15건`, ...missed.slice(0, 15).map(r => `- ${r.ageH.toFixed(1)}시간 전 · ${r.t}`));
 const text = lines.join("\n");
 console.log(text);
