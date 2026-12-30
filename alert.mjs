@@ -239,7 +239,13 @@ async function tgSend(body, label) {
 }
 
 // 분야를 지정해 발송 (토픽 설정이 있으면 그 토픽으로, 없으면 기본 방으로)
+// (12/30) 닫은 방 — 사용자 결정: 경제·사회·세계(국제)·스포츠·IT/과학·기타·생활/문화·단독·속보 방은 보내지 않는다.
+//   줄이는 것은 전송뿐이다. 수집·분류·아카이브·급증 감지·이슈 대장은 그대로 돈다.
+//   다시 열려면 저장소 변수 CLOSED_TOPICS에 쉼표로 닫을 방만 적는다("none"이면 전부 연다).
+const CLOSED_TOPICS = new Set((process.env.CLOSED_TOPICS || "경제,사회,세계,스포츠,IT/과학,기타,생활/문화,단독·속보").split(",").map(s => s.trim()).filter(s => s && s !== "none"));
+let closedSkipped = 0;
 async function sendCat(cat, text) {
+  if (CLOSED_TOPICS.has(cat)) { closedSkipped++; return true; }
   // (11/2) 인터뷰 방에 보낸 링크를 남긴다 — 밤 TV 보고(nightly/run.mjs)의 교차 확인이 같은 기사를 두 번 보내지 않게
   if (cat === "인터뷰") state.ivSent = [...(state.ivSent || []), ...(text.match(/https?:\/\/[^\s<"]+/g) || [])].slice(-300);
   if (TOPIC_GROUP && TOPICS[cat])
@@ -404,7 +410,7 @@ async function checkSurge() {
     const prev = state.surged.find(s => ovl(s.sig, d.sig) >= 0.5);
     if (prev && c.items.length < prev.count * 2) continue;     // 이미 알린 사안 — 2배 전엔 침묵
     if (fired) continue;                                        // 주기당 1건
-    await sendCat("단독·속보", surgeMessage(c, d, avg, prev));
+    await sendCat("리스크", surgeMessage(c, d, avg, prev));   // (12/30) 단독·속보 방을 닫아 리스크 방으로
     if (prev) { prev.count = c.items.length; prev.ts = now; }
     else state.surged.push({ sig: d.sig, label: String(d.rep.title).slice(0, 60), count: c.items.length, ts: now });
     fired = true;
@@ -427,7 +433,7 @@ async function trackScoopSpread() {
     if (names.length < 3) continue;
     const firstFol = fol.reduce((a, b) => a.ts < b.ts ? a : b);
     const mins = Math.round((firstFol.ts - s.ts) / 60e3);
-    await sendCat("단독·속보",
+    await sendCat("리스크",
       `🔁 <b>단독 확산</b> — ${esc(s.name)} 단독을 ${names.length}개 매체가 받아썼습니다\n` +
       `<b>${esc(s.title)}</b>\n${s.link}\n\n` +
       `⏱ 단독 ${hm(s.ts)} → 첫 후속 ${hm(firstFol.ts)} (${mins}분 뒤, ${esc(firstFol.name)}) → 지금까지 ${fol.length}건\n` +
@@ -484,6 +490,8 @@ function saveState() {
     wxDate: state.wxDate || "",
     jeonSeen: [...jeonSeen].slice(-4000),
     jeonInit: !!state.jeonInit,
+    jeonQ: (state.jeonQ || []).slice(-300),
+    topicAuto: state.topicAuto || {},
     jeonLast,
     tgOffset: state.tgOffset || 0,
     briefOffset: state.briefOffset || 0,
@@ -559,8 +567,8 @@ const kstHour = () => new Date(Date.now() + 9 * 3600e3).getUTCHours();
 // 경보는 한 사안에 한 번, 풀리면 한 번. 방이 조용히 멈추는 일을 막는다.
 async function watchAlert(key, bad, onMsg, offMsg) {
   const w = state.watch;
-  if (bad && !w[key]) { w[key] = Date.now(); await sendCat("단독·속보", `⚠️ <b>[수집 경보]</b>\n${onMsg}`); saveState(); }
-  else if (!bad && w[key]) { const min = Math.round((Date.now() - w[key]) / 60e3); delete w[key]; if (offMsg) await sendCat("단독·속보", `✅ <b>[수집 복구]</b>\n${offMsg} (${min}분 만에)`); saveState(); }
+  if (bad && !w[key]) { w[key] = Date.now(); await sendCat("변경이력", `⚠️ <b>[수집 경보]</b>\n${onMsg}`); saveState(); }
+  else if (!bad && w[key]) { const min = Math.round((Date.now() - w[key]) / 60e3); delete w[key]; if (offMsg) await sendCat("변경이력", `✅ <b>[수집 복구]</b>\n${offMsg} (${min}분 만에)`); saveState(); }
 }
 async function watchNaver() {
   try {
@@ -838,6 +846,7 @@ async function runOnce() {
     archive(it, name, cat);
     if ((sent + recorded) % 10 === 0) saveState();   // 대량 처리 중 잡이 죽어도 중복 재전송을 최소화
   }
+  if (closedSkipped) { console.log(`  닫은 방으로 갈 기사 ${closedSkipped}건은 보내지 않고 기록만`); closedSkipped = 0; }
   if (recorded || dups) console.log(`  매체 필터: 전송 ${sent} · 기록만 ${recorded}${dups ? ` · 재탕 억제 ${dups}` : ""}`);
   if (!firstRun && carry > 0)
     await send(`⏳ 신규 ${freshGroups.length}건 중 ${sent}건 전송 — 나머지는 이어서 처리됩니다.`);
@@ -1599,9 +1608,42 @@ const JEON_INTERVAL_MS = 10 * 60e3;
 const normUrl = u => String(u || "").replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/#.*$/, "").replace(/\/$/, "");
 const jeonSeen = new Set(state.jeonSeen || []);
 let jeonLast = state.jeonLast || 0;
+// (12/30) 「전재수 언론보도」 방 — 네이버가 기사 본문에서 「전재수」를 찾아 준 기사를 전부 올린다(제목에 이름이 없어도 잡힌다).
+//   10분마다 새로 색인된 기사를 한 장에 최대 8건씩 묶어 보낸다. 전송에 실패한 묶음은 대기열에 남아 다음 회차에 다시 간다.
+//   방 번호: TG_TOPICS/TG_TOPICS_OVERRIDE의 "전재수보도". 없으면 봇이 주제를 한 번 만들고 번호를 state.topicAuto에 적어 둔다.
+const JEON_ROOM = "전재수보도";
+async function jeonRoomId() {
+  if (!TOPIC_GROUP) return 0;
+  if (TOPICS[JEON_ROOM]) return TOPICS[JEON_ROOM];
+  state.topicAuto = state.topicAuto || {};
+  if (state.topicAuto[JEON_ROOM]) return (TOPICS[JEON_ROOM] = state.topicAuto[JEON_ROOM]);
+  if (Date.now() - (state.topicAuto._tried || 0) < 6 * 3600e3) return 0;   // 만들기 실패 시 6시간 뒤 다시
+  state.topicAuto._tried = Date.now();
+  const j = await (await fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/createForumTopic`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: TOPIC_GROUP, name: "전재수 언론보도 (네이버 본문 기준)" }) })).json();
+  if (!j.ok) { console.error("전재수 언론보도 방 만들기 실패:", JSON.stringify(j).slice(0, 160)); saveState(); return 0; }
+  state.topicAuto[JEON_ROOM] = TOPICS[JEON_ROOM] = j.result.message_thread_id;
+  saveState();
+  console.log(`전재수 언론보도 방을 만들었습니다 — 주제 번호 ${TOPICS[JEON_ROOM]}`);
+  return TOPICS[JEON_ROOM];
+}
+async function flushJeonRoom() {
+  if (!(state.jeonQ || []).length) return;
+  if (!await jeonRoomId()) return;
+  let sentN = 0;
+  while (state.jeonQ.length) {
+    const part = state.jeonQ.slice(0, 8);
+    const hm = new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16);
+    const text = `🧭 <b>전재수 언론보도</b> +${part.length}건 <i>(${hm} 기준)</i>\n\n` + part.map((x, i) => `${i + 1}. <b>[${esc(x.n)}]</b> ${esc(x.t)}\n${x.l}`).join("\n\n");
+    if (!await tgSend({ chat_id: TOPIC_GROUP, message_thread_id: TOPICS[JEON_ROOM], text, parse_mode: "HTML", disable_web_page_preview: true }, JEON_ROOM)) break;
+    state.jeonQ = state.jeonQ.slice(part.length); sentN += part.length;
+  }
+  if (sentN) console.log(`  🧭 전재수 언론보도 방 +${sentN}건${state.jeonQ.length ? ` (대기 ${state.jeonQ.length})` : ""}`);
+}
 async function runJeonIndex() {
   if (Date.now() - jeonLast < JEON_INTERVAL_MS) return;
   jeonLast = Date.now();
+  state.jeonQ = state.jeonQ || [];
   const pages = state.jeonInit ? [1] : [1, 101, 201, 301, 401, 501, 601, 701, 801, 901];
   let added = 0; const fresh = [];
   for (const start of pages) {
@@ -1625,6 +1667,8 @@ async function runJeonIndex() {
     if ((j.items || []).length < 100) break;
     await new Promise(r => setTimeout(r, 150));
   }
+  if (state.jeonInit && fresh.length) state.jeonQ = [...(state.jeonQ || []), ...fresh.map(it => ({ t: strip(it.title), n: pressInfo(it.originallink || it.link).name, l: it.link || it.originallink, p: it.pubDate }))].slice(-300);
+  try { await flushJeonRoom(); } catch (e) { console.error("전재수 언론보도 방 오류:", e.message); }
   if (!state.jeonInit) { state.jeonInit = true; console.log(`전재수 색인 초기 적재: ${added}건`); }
   else if (added) console.log(`  전재수 색인 +${added}`);
   // (11/22) 제목으로는 알 수 없는 인터뷰: 새로 색인된 기사 중 제목 조건 밖의 것을 본문으로 판별해, '자사 서술형 인터뷰'만 인터뷰 방으로.
