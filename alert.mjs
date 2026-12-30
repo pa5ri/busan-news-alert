@@ -48,7 +48,7 @@ const PRESS_NAMES = {
   "sedaily.com":"서울경제","enewstoday.co.kr":"이뉴스투데이","daily.hankooki.com":"데일리한국","mhns.co.kr":"더쎈뉴스","news.tf.co.kr":"더팩트","tf.co.kr":"더팩트",
   "megaeconomy.co.kr":"메가경제","industrynews.co.kr":"인더스트리뉴스","dnews.co.kr":"대한경제","breaknews.com":"브레이크뉴스","cnbnews.com":"CNB뉴스",
   "inews24.com":"아이뉴스24","thepowernews.co.kr":"더파워","safetimes.co.kr":"세이프타임즈","viva100.com":"브릿지경제","news.lghellovision.net":"LG헬로비전",
-  "hansbiz.co.kr":"한스경제","pennmike.com":"펜앤마이크","news.skbroadband.com":"SK브로드밴드","getnews.co.kr":"글로벌경제신문","naeil.com":"내일신문",
+  "hansbiz.co.kr":"한스경제","pennmike.com":"펜앤마이크","news.skbroadband.com":"B tv news","getnews.co.kr":"글로벌경제신문","naeil.com":"내일신문",
   "metroseoul.co.kr":"메트로신문","joongdo.co.kr":"중도일보","businesskorea.co.kr":"비즈니스코리아","kukinews.com":"쿠키뉴스",
   "sentv.co.kr":"서울경제TV","news.bbsi.co.kr":"BBS","polinews.co.kr":"폴리뉴스","newstomato.com":"뉴스토마토","newstown.co.kr":"뉴스타운",
   "xportsnews.com":"엑스포츠뉴스","smartbizn.com":"스마트비즈","kpinews.kr":"KPI뉴스","incheonilbo.com":"인천일보","thepublic.kr":"더퍼블릭",
@@ -127,7 +127,7 @@ const PRESS_NAMES = {
   "insightkorea.co.kr":"인사이트코리아","topstarnews.net":"톱스타뉴스","ttlnews.com":"퍼블릭뉴스통신","beyondpost.co.kr":"비욘드포스트","theguru.co.kr":"더구루","niceeconomy.co.kr":"나이스경제",
   "radiokorea.com":"라디오코리아","gasnews.com":"가스신문","nbntv.kr":"NBN미디어","newswatch.kr":"뉴스워치","dailylog.co.kr":"데일리로그","kbsm.net":"경북신문",
   "woodkorea.co.kr":"한국목재신문","boannews.com":"보안뉴스",
-  "imaeil.com":"매일신문","kwnews.co.kr":"강원일보","daejonilbo.com":"대전일보","beopbo.com":"법보신문","leaders.kr":"리더스경제","busaneconomy.com":"부산제일경제",
+  "imaeil.com":"매일신문","kwnews.co.kr":"강원일보","daejonilbo.com":"대전일보","beopbo.com":"법보신문",
 };
 // 통신사(중복 시 대표로 우선 선택)
 const WIRES = ["yna.co.kr", "newsis.com", "news1.kr", "yonhapnewstv.co.kr"];
