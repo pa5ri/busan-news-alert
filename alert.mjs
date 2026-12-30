@@ -1609,7 +1609,7 @@ const normUrl = u => String(u || "").replace(/^https?:\/\//, "").replace(/^www\.
 const jeonSeen = new Set(state.jeonSeen || []);
 let jeonLast = state.jeonLast || 0;
 // (12/30) 「전재수 언론보도」 방 — 네이버가 기사 본문에서 「전재수」를 찾아 준 기사를 전부 올린다(제목에 이름이 없어도 잡힌다).
-//   10분마다 새로 색인된 기사를 한 장에 최대 8건씩 묶어 보낸다. 전송에 실패한 묶음은 대기열에 남아 다음 회차에 다시 간다.
+//   10분마다 새로 색인된 기사를 한 건씩 보낸다(12/30 사용자 요청으로 묶음 → 건별, 본문 발췌 포함). 전송에 실패한 묶음은 대기열에 남아 다음 회차에 다시 간다.
 //   방 번호: TG_TOPICS/TG_TOPICS_OVERRIDE의 "전재수보도". 없으면 봇이 주제를 한 번 만들고 번호를 state.topicAuto에 적어 둔다.
 const JEON_ROOM = "전재수보도";
 // (12/30) 통합 그룹과 별개의 방(채널·그룹)으로 보내려면 저장소 변수 JEON_CHAT에 그 방의 주소(@이름 또는 -100…번호)를 적는다. 적혀 있으면 통합 그룹 안에 주제를 만들지 않는다.
@@ -1634,12 +1634,13 @@ async function flushJeonRoom() {
   if (!(state.jeonQ || []).length) return;
   if (!await jeonRoomId()) return;
   let sentN = 0;
+  // (12/30) 통합 모니터링 방과 같은 꼴로 한 건씩 — [매체] 제목 / 링크 / 네이버가 돌려준 본문 발췌(전재수가 나오는 대목, 이름은 굵게).
   while (state.jeonQ.length) {
-    const part = state.jeonQ.slice(0, 8);
-    const hm = new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16);
-    const text = `🧭 <b>전재수 언론보도</b> +${part.length}건 <i>(${hm} 기준)</i>\n\n` + part.map((x, i) => `${i + 1}. <b>[${esc(x.n)}]</b> ${esc(x.t)}\n${x.l}`).join("\n\n");
+    const part = state.jeonQ.slice(0, 1), x = part[0];
+    const ctx = esc(String(x.d || "").slice(0, 300)).replace(/전재수/g, "<b>전재수</b>");
+    const text = `<b>[${esc(x.n)}] ${esc(x.t)}</b>\n\n` + (ctx ? `${ctx}\n` : "") + x.l;   // 제목 굵게 → 본문 발췌(이름 굵게) → 링크(미리보기 카드)
     const dest = JEON_CHAT ? { chat_id: JEON_CHAT } : { chat_id: TOPIC_GROUP, message_thread_id: TOPICS[JEON_ROOM] };
-    if (!await tgSend({ ...dest, text, parse_mode: "HTML", disable_web_page_preview: true }, JEON_ROOM)) break;
+    if (!await tgSend({ ...dest, text, parse_mode: "HTML" }, JEON_ROOM)) break;
     state.jeonQ = state.jeonQ.slice(part.length); sentN += part.length;
   }
   if (sentN) console.log(`  🧭 전재수 언론보도 방 +${sentN}건${state.jeonQ.length ? ` (대기 ${state.jeonQ.length})` : ""}`);
@@ -1671,7 +1672,7 @@ async function runJeonIndex() {
     if ((j.items || []).length < 100) break;
     await new Promise(r => setTimeout(r, 150));
   }
-  if (state.jeonInit && fresh.length) state.jeonQ = [...(state.jeonQ || []), ...fresh.map(it => ({ t: strip(it.title), n: pressInfo(it.originallink || it.link).name, l: it.link || it.originallink, p: it.pubDate }))].slice(-300);
+  if (state.jeonInit && fresh.length) state.jeonQ = [...(state.jeonQ || []), ...fresh.map(it => ({ t: strip(it.title), n: pressInfo(it.originallink || it.link).name, l: it.link || it.originallink, p: it.pubDate, d: strip(it.description || "") }))].slice(-300);
   try { await flushJeonRoom(); } catch (e) { console.error("전재수 언론보도 방 오류:", e.message); }
   if (!state.jeonInit) { state.jeonInit = true; console.log(`전재수 색인 초기 적재: ${added}건`); }
   else if (added) console.log(`  전재수 색인 +${added}`);
