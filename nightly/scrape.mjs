@@ -133,7 +133,8 @@ try {
 
   // MBC 뉴스데스크 (최신 인덱스 + 날짜 검증)
   try {
-    const { pageDate, items } = await withPage("https://imnews.imbc.com/replay/2026/nwdesk/", p => p.evaluate(() => {
+    const { pageDate, items } = // (12/31) 주소의 연도는 대상 날짜에서 — "2026"으로 박혀 있어 2027-01-01 밤부터 작년 마지막 방송분만 보고 0건이 될 뻔했다.
+    await withPage(`https://imnews.imbc.com/replay/${D.slice(0, 4)}/nwdesk/`, p => p.evaluate(() => {
       const pageDate = (document.body.innerHTML.match(/20\d{2}-\d{2}-\d{2}/) || [])[0] || "";
       const m = new Map();
       document.querySelectorAll('a[href*="/nwdesk/article/"]').forEach(a => {
