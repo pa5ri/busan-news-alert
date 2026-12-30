@@ -38,6 +38,7 @@ jobs:
           # 10/27 봇 통합: 브리핑·입법예고·의안 전용 봇을 넘기지 않으면 alert.mjs가 실시간 봇(TG_BOT_TOKEN)으로 보낸다
           TG_TOPIC_GROUP: ${{ secrets.TG_TOPIC_GROUP }}
           TG_TOPICS: ${{ secrets.TG_TOPICS }}
+          JEON_CHAT: ${{ vars.JEON_CHAT }}             # 12/30 전재수 언론보도를 별도 방으로 보낼 때 그 방 주소
           CLOSED_TOPICS: ${{ vars.CLOSED_TOPICS }}   # 12/30 닫은 방 목록(비면 기본값)
           TG_TOPICS_OVERRIDE: ${{ vars.TG_TOPICS_OVERRIDE }}   # 11/26 방 번호 덮어쓰기(저장소 변수)
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}

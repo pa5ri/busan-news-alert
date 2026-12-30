@@ -1612,7 +1612,10 @@ let jeonLast = state.jeonLast || 0;
 //   10분마다 새로 색인된 기사를 한 장에 최대 8건씩 묶어 보낸다. 전송에 실패한 묶음은 대기열에 남아 다음 회차에 다시 간다.
 //   방 번호: TG_TOPICS/TG_TOPICS_OVERRIDE의 "전재수보도". 없으면 봇이 주제를 한 번 만들고 번호를 state.topicAuto에 적어 둔다.
 const JEON_ROOM = "전재수보도";
+// (12/30) 통합 그룹과 별개의 방(채널·그룹)으로 보내려면 저장소 변수 JEON_CHAT에 그 방의 주소(@이름 또는 -100…번호)를 적는다. 적혀 있으면 통합 그룹 안에 주제를 만들지 않는다.
+const JEON_CHAT = (process.env.JEON_CHAT || "").trim();
 async function jeonRoomId() {
+  if (JEON_CHAT) return -1;
   if (!TOPIC_GROUP) return 0;
   if (TOPICS[JEON_ROOM]) return TOPICS[JEON_ROOM];
   state.topicAuto = state.topicAuto || {};
@@ -1635,7 +1638,8 @@ async function flushJeonRoom() {
     const part = state.jeonQ.slice(0, 8);
     const hm = new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16);
     const text = `🧭 <b>전재수 언론보도</b> +${part.length}건 <i>(${hm} 기준)</i>\n\n` + part.map((x, i) => `${i + 1}. <b>[${esc(x.n)}]</b> ${esc(x.t)}\n${x.l}`).join("\n\n");
-    if (!await tgSend({ chat_id: TOPIC_GROUP, message_thread_id: TOPICS[JEON_ROOM], text, parse_mode: "HTML", disable_web_page_preview: true }, JEON_ROOM)) break;
+    const dest = JEON_CHAT ? { chat_id: JEON_CHAT } : { chat_id: TOPIC_GROUP, message_thread_id: TOPICS[JEON_ROOM] };
+    if (!await tgSend({ ...dest, text, parse_mode: "HTML", disable_web_page_preview: true }, JEON_ROOM)) break;
     state.jeonQ = state.jeonQ.slice(part.length); sentN += part.length;
   }
   if (sentN) console.log(`  🧭 전재수 언론보도 방 +${sentN}건${state.jeonQ.length ? ` (대기 ${state.jeonQ.length})` : ""}`);
