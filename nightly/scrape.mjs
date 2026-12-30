@@ -14,7 +14,7 @@
 //  JTBC 뉴스룸          → /program/NG10000002 전용판(video/NB), 페이지 날짜 검증 [프로그램+검증]
 import puppeteer from "puppeteer";
 import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
-import { naverNews } from "../naver.mjs";
+import { naverNews, naverMode } from "../naver.mjs";
 
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"; // 부산MBC 등 인증서 문제 사이트 본문 조회용
 
@@ -445,25 +445,53 @@ if (KEYWORDS.length && process.env.NAVER_ID && process.env.NAVER_SECRET) {
   const naverH = { "X-NCP-APIGW-API-KEY-ID": process.env.NAVER_ID, "X-NCP-APIGW-API-KEY": process.env.NAVER_SECRET };
   const stripB = s => String(s).replace(/<[^>]+>/g, "").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g,"<").replace(/&gt;/g,">");
   const winItems = [];
+  const takeIfInWindow = it => {
+    const pub = new Date(it.pubDate);
+    if (!(pub > start && pub <= end)) return;
+    const dom = KW_DOMAINS.find(d => (it.originallink || it.link || "").includes(d.host));
+    if (!dom || /옥천/.test(stripB(it.title))) return;   // 옥천군의원 동명이인 제외(실시간 수집과 같은 기준)
+    winItems.push({ title: stripB(it.title), url: it.originallink || it.link, kw: true, srcName: dom.name, time: pub.toISOString() });
+  };
   try {
-    for (const kw of KEYWORDS) {
+    // (12/31) 새 조건(2027-01-25 16시~, 최신순 없음·검색어당 200건): 「전재수」 하나로는 최근 기사의 37%만 잡힌다(12/30 실측).
+    //   실시간 수집과 같은 검색어 묶음(alert.mjs의 JEON_NEW_Q·JEON_NEW_WIDE)을 전부 200건씩 훑는다 — 밤에 한 번, 약 110회 호출.
+    if (naverMode() === "new") {
+      let qs = KEYWORDS;
+      try {
+        const src = readFileSync("../alert.mjs", "utf8");
+        const listOf = name => (src.match(new RegExp("process\\.env\\." + name + " \\|\\| \"([^\"]+)\"")) || [])[1] || "";
+        const got = (listOf("JEON_NEW_Q") + "|" + listOf("JEON_NEW_WIDE")).split("|").map(x => x.trim()).filter(Boolean);
+        if (got.length) qs = got;
+      } catch (e) { console.error("  검색어 묶음을 읽지 못해 기본 검색어만 씁니다:", e.message); }
+      for (const q of qs) {
+        const res = await naverNews(naverH, q, { offset: 0, newWant: 200 });
+        if (!res.ok) console.error(`  네이버 검색 실패(${q}):`, res.status, res.why || "");
+        res.items.forEach(takeIfInWindow);
+        await new Promise(r => setTimeout(r, 150));
+      }
+      console.log(`  새 조건 검색: 검색어 ${qs.length}개`);
+    }
+    else for (const kw of KEYWORDS) {
       for (let startIdx = 1; startIdx <= 901; startIdx += 100) {
         const res = await naverNews(naverH, kw, { offset: startIdx - 1, newWant: 100 });   // 새 조건: 200건 창까지
         if (!res.ok) console.error(`  네이버 검색 실패(${kw}, ${startIdx}):`, res.status, res.why || "");
         const items = res.items;
-        for (const it of items) {
-          const pub = new Date(it.pubDate);
-          if (!(pub > start && pub <= end)) continue;
-          const dom = KW_DOMAINS.find(d => (it.originallink || it.link || "").includes(d.host));
-          if (!dom) continue;
-          winItems.push({ title: stripB(it.title), url: it.originallink || it.link, kw: true, srcName: dom.name,
-                          time: pub.toISOString() });
-        }
+        items.forEach(takeIfInWindow);
         if (items.length < 100) break; // 마지막 페이지
         const oldest = items.length ? new Date(items[items.length-1].pubDate) : null;
         if (oldest && oldest < start) break; // 창 밖으로 벗어남
       }
     }
+    // (12/31) 실시간 수집이 쌓아 둔 색인(archive/jeon)에서도 같은 창의 방송사 기사를 더한다 — 밤 검색이 놓친 것을 메운다.
+    //   색인은 한 시간에 한 번 저장소에 올라오므로 마지막 한 시간분은 없을 수 있다(그 몫은 위 검색이 맡는다).
+    try {
+      const before = winItems.length, have = new Set(winItems.map(w => w.url));
+      for (const day of [D_PREV, D]) {
+        let txt = ""; try { txt = readFileSync(`../archive/jeon/${day.slice(0,4)}-${day.slice(4,6)}-${day.slice(6,8)}.jsonl`, "utf8"); } catch { continue; }
+        for (const l of txt.split("\n")) { if (!l) continue; try { const r = JSON.parse(l); if (!have.has(r.url)) { have.add(r.url); takeIfInWindow({ title: r.t, originallink: r.url, link: r.link, pubDate: r.pub }); } } catch {} }
+      }
+      console.log(`  실시간 색인에서 더한 방송사 기사: ${winItems.length - before}건`);
+    } catch (e) { console.error("  실시간 색인 읽기 실패:", e.message); }
     // 기사 고유 ID 추출 (같은 기사가 다른 URL 형태로 와도 매칭되도록)
     const keyOf = u => {
       u = String(u);
