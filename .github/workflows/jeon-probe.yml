@@ -1,0 +1,46 @@
+name: 전재수 새 조건 포착률 측정 (네이버 API 변경 대비)
+
+# 2027-01-25 네이버 검색 API 변경 대비 — 발송·상태 저장 없이 기록만. 한 번에 네이버 호출 약 50회(하루 6회 = 300회).
+on:
+  schedule:
+    - cron: "40 22 * * *"   # 07:40 KST
+    - cron: "40 0 * * *"    # 09:40 KST
+    - cron: "40 3 * * *"    # 12:40 KST
+    - cron: "40 6 * * *"    # 15:40 KST
+    - cron: "40 9 * * *"    # 18:40 KST
+    - cron: "40 12 * * *"   # 21:40 KST
+  workflow_dispatch:
+    inputs:
+      queries:
+        description: "검색어(| 로 구분, 비우면 기본 5개)"
+        required: false
+        default: ""
+
+concurrency:
+  group: jeon-probe
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 새 조건으로 훑어 색인과 대조
+        env:
+          NAVER_ID: ${{ secrets.NAVER_ID }}
+          NAVER_SECRET: ${{ secrets.NAVER_SECRET }}
+          QUERIES: ${{ inputs.queries }}
+        run: node jeon-probe.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jeon-probe-${{ github.run_id }}
+          path: jeon-probe-result.json
+          if-no-files-found: ignore
