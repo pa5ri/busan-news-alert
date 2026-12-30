@@ -31,7 +31,7 @@ for (const f of fs.readdirSync("archive/jeon").filter(f => f.endsWith(".jsonl"))
   for (const l of fs.readFileSync("archive/jeon/" + f, "utf8").split("\n").filter(Boolean)) {
     try {
       const r = JSON.parse(l); const pub = Date.parse(r.pub); if (!(now - pub < HOURS * 3600e3) || pub > now) continue;
-      const rec = truth.get(normU(r.url)) || { t: r.t, ageH: (now - pub) / 3600e3, hit: {} };
+      const rec = truth.get(normU(r.url)) || { u: r.url, t: r.t, pub: new Date(pub).toISOString(), ageH: (now - pub) / 3600e3, hit: {} };
       truth.set(normU(r.url), rec); if (r.link) truth.set(normU(r.link), rec);
     } catch {}
   }
@@ -77,6 +77,8 @@ for (const [a, b] of BUCKETS) {
 }
 const missed = rows.filter(r => !any(r, 200)).sort((x, y) => x.ageH - y.ageH);
 out.missed = missed.slice(0, 40).map(r => ({ ageH: +r.ageH.toFixed(1), t: r.t }));
+// 정답지 전 건의 기록(주소·보도 시각·검색어별 순위) — 여러 회차를 모아 jeon-miss.mjs로 "끝내 못 잡은 기사·늦게 잡힌 기사"를 가려낸다.
+out.rows = rows.map(r => ({ u: r.u, t: r.t, pub: r.pub, ageH: +r.ageH.toFixed(2), hit: r.hit }));
 lines.push("", `### 어느 검색어로도 200건 안에 없던 기사 ${missed.length}건 중 앞 15건`, ...missed.slice(0, 15).map(r => `- ${r.ageH.toFixed(1)}시간 전 · ${r.t}`));
 const text = lines.join("\n");
 console.log(text);
