@@ -95,6 +95,18 @@ const PRESS_NAMES = {
   "womentimes.co.kr":"우먼타임스","sisaon.co.kr":"시사오늘","thebigdata.co.kr":"빅데이터뉴스","apnews.kr":"AP신문","e-science.co.kr":"이코노미사이언스","discoverynews.kr":"디스커버리뉴스",
   "the-biz.co.kr":"더비즈","electimes.com":"전기신문","junggi.co.kr":"중기이코노미","lak.co.kr":"환경과조경","tokenpost.kr":"토큰포스트","catchnews.kr":"캐치뉴스","ezyeconomy.com":"이지경제",
   "todayeconomic.com":"투데이e코노믹","asiaa.co.kr":"아시아에이","fsnews.co.kr":"대한급식신문","ceoscoredaily.com":"CEO스코어데일리","dynews.co.kr":"동양일보","obsnews.co.kr":"OBS경인TV",
+  // (12/30 매칭 6차) 사용자 확인(201~269번). kwangju.co.kr은 사이트 접속 불가로 보류(차후 확인)
+  "dailysportshankook.co.kr":"데일리스포츠한국","newskr.kr":"센트럴경제","issuenbiz.com":"이슈앤비즈","bulkyo21.com":"불교닷컴","bokuennews.com":"보건신문","autotimes.co.kr":"오토타임즈",
+  "nongmin.com":"농민신문","newsbrite.net":"뉴스브라이트","lawtalknews.co.kr":"로톡뉴스","slownews.kr":"슬로우뉴스","bizwork.co.kr":"비즈워크","usmbc.co.kr":"울산MBC",
+  "fishingseasons.co.kr":"낚시춘추","ibulgyo.com":"불교신문","dailysmart.co.kr":"스마트경제","cctimes.kr":"충청타임즈","public25.com":"퍼블릭타임스","youthdaily.co.kr":"청년일보",
+  "theviewers.co.kr":"뷰어스","todayenergy.kr":"투데이에너지","byline.network":"바이라인네트워크","newspost.kr":"뉴스포스트","econonews.co.kr":"이코노뉴스","fomos.kr":"포모스",
+  "jibs.co.kr":"JIBS제주방송","isplus.com":"일간스포츠","energy-news.co.kr":"에너지신문","pressman.kr":"프레스맨","fetv.co.kr":"FETV","newslock.co.kr":"뉴스락",
+  "worknworld.kctu.org":"노동과세계","tjb.co.kr":"TJB대전방송","snmnews.com":"철강금속신문","ccdailynews.com":"충청일보","doctorstimes.com":"의사신문","medicalworldnews.co.kr":"메디컬월드뉴스",
+  "lcnews.co.kr":"라이센스뉴스","womennews.co.kr":"여성신문","spotvnews.co.kr":"스포티비뉴스","s-journal.co.kr":"S저널","seoultimes.news":"서울타임즈뉴스","thetracker.co.kr":"더트래커",
+  "gocj.net":"대전시티저널","energydaily.co.kr":"에너지데일리","huffingtonpost.kr":"허프포스트코리아","fpn119.co.kr":"소방방재신문","redaily.co.kr":"철도경제신문","nspna.com":"NSP통신",
+  "taxtimes.co.kr":"한국세정신문","intn.co.kr":"국세신문","newstree.kr":"뉴스트리","newsq.co.kr":"뉴스Q","journalist.or.kr":"한국기자협회","esgeconomy.com":"ESG경제","press9.kr":"프레스나인",
+  "kookbang.dema.mil.kr":"국방일보","mdilbo.com":"무등일보","jjan.kr":"전북일보","digitaltoday.co.kr":"디지털투데이","worldkorean.net":"월드코리안뉴스","korea.kr":"대한민국 정책브리핑",
+  "bloter.net":"블로터","mdtoday.co.kr":"메디컬투데이","platum.kr":"플래텀","news.ifm.kr":"경인방송","job-post.co.kr":"잡포스트","news-s.kr":"뉴스S","e2news.com":"이투뉴스",
   "imaeil.com":"매일신문","kwnews.co.kr":"강원일보","daejonilbo.com":"대전일보","beopbo.com":"법보신문","leaders.kr":"리더스경제","busaneconomy.com":"부산제일경제",
 };
 // 통신사(중복 시 대표로 우선 선택)
