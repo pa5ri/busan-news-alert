@@ -23,11 +23,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 70
     steps:
+      # (12/30) 가지 끝을 직접 받는다. 기본값은 "실행이 만들어진 순간의 커밋"인데, 앞 회차가 상태를 올린 지 1초 뒤에
+      #   다음 회차가 만들어지면 깃허브가 한 시간 전 커밋을 물려줘서(12/30 21:05 KST 실측) 지난 한 시간 발송분이 다시 나갔다.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: "npm"          # 매시간 npm ci 반복 — 캐시로 재기동 공백 단축
+          cache: "npm"        # 매시간 npm ci 반복 — 캐시로 재기동 공백 단축
       - name: 의존성 설치
         run: npm ci --no-audit --no-fund
       - name: 2분 간격 폴링 (58분간)
@@ -66,4 +70,4 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run alert.yml -R ${{ github.repository }} || true
+        run: sleep 5; gh workflow run alert.yml -R ${{ github.repository }} || true   # 방금 올린 상태가 깃허브에 퍼질 틈을 준다
