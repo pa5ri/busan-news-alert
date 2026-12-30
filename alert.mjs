@@ -45,13 +45,13 @@ const PRESS = {
 // (12/30) 이름만 붙이는 표 — 위 PRESS는 '주요 매체' 판정(mapped)에도 쓰이므로 건드리지 않는다. 여기 매체는 이름만 한글로 나오고 거름 규칙은 그대로다.
 //   고른 기준: 12월 전재수 색인에서 주소로 표시되던 매체 상위 + 수도권 지역지.
 const PRESS_NAMES = {
-  "sedaily.com":"서울경제","enewstoday.co.kr":"이뉴스투데이","daily.hankooki.com":"데일리한국","mhns.co.kr":"문화뉴스","news.tf.co.kr":"더팩트","tf.co.kr":"더팩트",
+  "sedaily.com":"서울경제","enewstoday.co.kr":"이뉴스투데이","daily.hankooki.com":"데일리한국","mhns.co.kr":"더쎈뉴스","news.tf.co.kr":"더팩트","tf.co.kr":"더팩트",
   "megaeconomy.co.kr":"메가경제","industrynews.co.kr":"인더스트리뉴스","dnews.co.kr":"대한경제","breaknews.com":"브레이크뉴스","cnbnews.com":"CNB뉴스",
   "inews24.com":"아이뉴스24","thepowernews.co.kr":"더파워","safetimes.co.kr":"세이프타임즈","viva100.com":"브릿지경제","news.lghellovision.net":"LG헬로비전",
-  "hansbiz.co.kr":"한스경제","pennmike.com":"펜앤드마이크","news.skbroadband.com":"SK브로드밴드","getnews.co.kr":"글로벌경제신문","naeil.com":"내일신문",
+  "hansbiz.co.kr":"한스경제","pennmike.com":"펜앤마이크","news.skbroadband.com":"SK브로드밴드","getnews.co.kr":"글로벌경제신문","naeil.com":"내일신문",
   "metroseoul.co.kr":"메트로신문","joongdo.co.kr":"중도일보","businesskorea.co.kr":"비즈니스코리아","kukinews.com":"쿠키뉴스",
   "sentv.co.kr":"서울경제TV","news.bbsi.co.kr":"BBS","polinews.co.kr":"폴리뉴스","newstomato.com":"뉴스토마토","newstown.co.kr":"뉴스타운",
-  "xportsnews.com":"엑스포츠뉴스","smartbizn.com":"스마트에프엔","kpinews.kr":"KPI뉴스","incheonilbo.com":"인천일보","thepublic.kr":"더퍼블릭",
+  "xportsnews.com":"엑스포츠뉴스","smartbizn.com":"스마트비즈","kpinews.kr":"KPI뉴스","incheonilbo.com":"인천일보","thepublic.kr":"더퍼블릭",
   "mediaus.co.kr":"미디어스","knnews.co.kr":"경남신문","asiatoday.co.kr":"아시아투데이","jeonmae.co.kr":"전국매일신문","newscj.com":"천지일보",
   "ekn.kr":"에너지경제","newsprime.co.kr":"프라임경제","news.mtn.co.kr":"MTN","gnnews.co.kr":"경남일보","gnmaeil.com":"경남매일","yeongnam.com":"영남일보",
   "seoulfn.com":"서울파이낸스","businesspost.co.kr":"비즈니스포스트","econovill.com":"이코노믹리뷰","sisaweek.com":"시사위크","ddaily.co.kr":"디지털데일리",
