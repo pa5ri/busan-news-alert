@@ -1,6 +1,6 @@
 name: 전재수 언론보도 소급 발송
 
-# 손으로만 돌린다. 전재수 색인의 하루치를 「전재수 언론보도」 방(JEON_CHAT)에 시간순으로 올린다.
+# 손으로만 돌린다. 네이버 검색 API에 다시 물어 그날 보도분을 「전재수 언론보도」 방(JEON_CHAT)에 시간순으로 올린다.
 on:
   workflow_dispatch:
     inputs:
@@ -21,5 +21,7 @@ jobs:
       - name: 소급 발송
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          NAVER_ID: ${{ secrets.NAVER_ID }}
+          NAVER_SECRET: ${{ secrets.NAVER_SECRET }}
           JEON_CHAT: ${{ vars.JEON_CHAT }}
         run: node jeon-backfill.mjs ${{ github.event.inputs.date }}
