@@ -74,6 +74,16 @@ const PRESS_NAMES = {
   "efnews.co.kr":"파이낸셜신문","dailypop.kr":"데일리팝","socialvalue.kr":"소셜밸류","idsn.co.kr":"매일안전신문","ikbc.co.kr":"KBC광주방송","mediapen.com":"미디어펜",
   "inthenews.co.kr":"인더뉴스","newsclaim.co.kr":"뉴스클레임","news.unn.net":"한국대학신문","sisacast.kr":"시사캐스트","sctoday.co.kr":"서울문화투데이","nc.press":"뉴스컬처",
   "ngonews.kr":"한국NGO신문","kfenews.co.kr":"한국금융경제신문","osen.co.kr":"OSEN","mhnse.com":"MHN","cstimes.com":"컨슈머타임스","popcornnews.net":"팝콘뉴스","techm.kr":"테크M",
+  // (12/30 매칭 4차) 사용자 확인(91~140번). 네이버 주소로만 잡히는 기사(m.sports.naver.com, n.news.naver.com)는 매체가 아니라 보류
+  "m.skyedaily.com":"스카이데일리","skyedaily.com":"스카이데일리","hyunbulnews.com":"현대불교","starnewskorea.com":"스타뉴스","economist.co.kr":"이코노미스트","kbmaeil.com":"경북매일",
+  "kormedi.com":"코메디닷컴","ftoday.co.kr":"파이낸셜투데이","mydaily.co.kr":"마이데일리","wikileaks-kr.org":"위키리크스한국","fieldnews.kr":"필드뉴스","newsian.co.kr":"뉴시안",
+  "ujeil.com":"울산제일일보","inven.co.kr":"인벤","newsdream.kr":"뉴스드림","delighti.co.kr":"딜라이트닷넷","siminilbo.co.kr":"시민일보","knpnews.com":"한국원자력신문",
+  "mediatoday.co.kr":"미디어오늘","tfmedia.co.kr":"조세금융신문","m-economynews.com":"M이코노미뉴스","newsroad.co.kr":"뉴스로드","segyebiz.com":"세계비즈","joseilbo.com":"조세일보",
+  "businessplus.kr":"비즈니스플러스","maniareport.com":"마니아타임즈","consumernews.co.kr":"소비자가 만드는 신문","dealsite.co.kr":"딜사이트","mbcgn.kr":"MBC경남",
+  "smedaily.co.kr":"중소기업신문","financialreview.co.kr":"파이낸셜리뷰","ddanzi.com":"딴지일보","ablenews.co.kr":"에이블뉴스","natv.go.kr":"국회방송","btnnews.tv":"BTN불교TV",
+  "ilyoseoul.co.kr":"일요서울","laborplus.co.kr":"참여와혁신","hidomin.com":"경북도민일보","hbnpress.com":"HBN뉴스","swtvnews.com":"SWTV","ibabynews.com":"베이비뉴스",
+  "hdhy.co.kr":"현대해양","facttv.kr":"팩트TV","kr.aving.net":"에이빙","stnsports.co.kr":"STN뉴스","100ssd.co.kr":"백세시대","areyou.co.kr":"AU경제","sportsworldi.com":"스포츠월드",
+  "finomy.com":"현대경제신문",
   "imaeil.com":"매일신문","kwnews.co.kr":"강원일보","daejonilbo.com":"대전일보","beopbo.com":"법보신문","leaders.kr":"리더스경제","busaneconomy.com":"부산제일경제",
 };
 // 통신사(중복 시 대표로 우선 선택)
