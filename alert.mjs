@@ -56,6 +56,12 @@ const PRESS_NAMES = {
   "ekn.kr":"에너지경제","newsprime.co.kr":"프라임경제","news.mtn.co.kr":"MTN","gnnews.co.kr":"경남일보","gnmaeil.com":"경남매일","yeongnam.com":"영남일보",
   "seoulfn.com":"서울파이낸스","businesspost.co.kr":"비즈니스포스트","econovill.com":"이코노믹리뷰","sisaweek.com":"시사위크","ddaily.co.kr":"디지털데일리",
   "kyeongin.com":"경인일보","kgnews.co.kr":"경기신문","kihoilbo.co.kr":"기호일보","kyeonggi.com":"경기일보","ilyo.co.kr":"일요신문","idomin.com":"경남도민일보",
+  // (12/30 매칭 1차) 각 매체 첫 화면에 적힌 이름 그대로 — 사용자 확인 전, 틀리면 고친다
+  "pointe.co.kr":"포인트경제","ziksir.com":"직썰","sidae.com":"시대신문","paxetv.com":"팍스경제TV","bizwnews.com":"비즈월드","joongangenews.com":"중앙이코노미뉴스",
+  "shinailbo.co.kr":"신아일보","wikitree.co.kr":"위키트리","newstnt.com":"뉴스티앤티","vop.co.kr":"민중의소리","tournews21.com":"투어코리아","asiatime.co.kr":"아시아타임즈",
+  "sisafocus.co.kr":"시사포커스","kpenews.com":"한국정경신문","pinpointnews.co.kr":"핀포인트뉴스","g-enews.com":"글로벌이코노믹","straightnews.co.kr":"스트레이트뉴스",
+  "insight.co.kr":"인사이트","starnewsk.com":"케이스타뉴스","greened.kr":"녹색경제신문","dt.co.kr":"디지털타임스","onews.tv":"열린뉴스통신","iminju.net":"민주신문",
+  "iusm.co.kr":"울산매일","nbntv.co.kr":"내외경제TV",
   "imaeil.com":"매일신문","kwnews.co.kr":"강원일보","daejonilbo.com":"대전일보","beopbo.com":"법보신문","leaders.kr":"리더스경제","busaneconomy.com":"부산제일경제",
 };
 // 통신사(중복 시 대표로 우선 선택)
