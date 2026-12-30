@@ -37,7 +37,6 @@ jobs:
           NAVER_ID: ${{ secrets.NAVER_ID }}
           NAVER_SECRET: ${{ secrets.NAVER_SECRET }}
           QUERIES: ${{ inputs.queries }}
-          KAKAO_REST_KEY: ${{ secrets.KAKAO_REST_KEY }}
         run: node jeon-probe.mjs
       - uses: actions/upload-artifact@v4
         if: always()
