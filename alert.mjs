@@ -68,6 +68,12 @@ const PRESS_NAMES = {
   "ppss.kr":"피플&이슈","digitalchosun.dizzo.com":"디지틀조선일보","4th.kr":"포쓰저널","weekly.hankooki.com":"주간한국","jnilbo.com":"전남일보","newscammp.co.kr":"뉴스캠프",
   "slist.kr":"싱글리스트","worktoday.co.kr":"워크투데이","m-i.kr":"매일일보","klnews.co.kr":"물류신문","mhj21.com":"문화저널21","game.dailyesports.com":"데일리게임",
   "thevaluenews.co.kr":"더밸류뉴스","ulsanpress.net":"울산신문","weeklytoday.com":"위클리오늘","biz.sbs.co.kr":"SBS Biz","ngetnews.com":"뉴스저널리즘","00news.co.kr":"공공뉴스",
+  // (12/30 매칭 3차) 사용자 확인(61~90번). mhnse.com은 사용자 지정 "NHN" — 주소상 MHN으로 보여 확인 요청 중
+  "biztribune.co.kr":"비즈트리뷴","wolyo.co.kr":"월요신문","news2day.co.kr":"뉴스투데이","gamevu.co.kr":"게임뷰","lecturernews.com":"한국강사신문","gamefocus.co.kr":"게임포커스",
+  "newsfreezone.co.kr":"뉴스프리존","factin.co.kr":"여론과뉴스","financialpost.co.kr":"파이낸셜포스트","pointdaily.co.kr":"포인트데일리","whitepaper.co.kr":"화이트페이퍼",
+  "efnews.co.kr":"파이낸셜신문","dailypop.kr":"데일리팝","socialvalue.kr":"소셜밸류","idsn.co.kr":"매일안전신문","ikbc.co.kr":"KBC광주방송","mediapen.com":"미디어펜",
+  "inthenews.co.kr":"인더뉴스","newsclaim.co.kr":"뉴스클레임","news.unn.net":"한국대학신문","sisacast.kr":"시사캐스트","sctoday.co.kr":"서울문화투데이","nc.press":"뉴스컬처",
+  "ngonews.kr":"한국NGO신문","kfenews.co.kr":"한국금융경제신문","osen.co.kr":"OSEN","mhnse.com":"NHN","cstimes.com":"컨슈머타임스","popcornnews.net":"팝콘뉴스","techm.kr":"테크M",
   "imaeil.com":"매일신문","kwnews.co.kr":"강원일보","daejonilbo.com":"대전일보","beopbo.com":"법보신문","leaders.kr":"리더스경제","busaneconomy.com":"부산제일경제",
 };
 // 통신사(중복 시 대표로 우선 선택)
