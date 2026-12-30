@@ -62,6 +62,12 @@ const PRESS_NAMES = {
   "sisafocus.co.kr":"시사포커스","kpenews.com":"한국정경신문","pinpointnews.co.kr":"핀포인트뉴스","g-enews.com":"글로벌이코노믹","straightnews.co.kr":"스트레이트뉴스",
   "insight.co.kr":"인사이트","starnewsk.com":"케이스타뉴스","greened.kr":"녹색경제신문","dt.co.kr":"디지털타임스","onews.tv":"열린뉴스통신","iminju.net":"민주신문",
   "iusm.co.kr":"울산매일","ikld.kr":"국토일보","geconomy.co.kr":"지이코노미","srtimes.kr":"SR타임스","dtnews24.com":"디트뉴스24","cbci.co.kr":"CBC뉴스","nbntv.co.kr":"내외경제TV",
+  // (12/30 매칭 2차) 사용자 확인(31~60번)
+  "betanews.net":"베타뉴스","lawissue.co.kr":"로이슈","bzeronews.com":"공뉴스","ksilbo.co.kr":"경상일보","newswhoplus.com":"뉴스후플러스","gokorea.kr":"공감신문",
+  "fntoday.co.kr":"파이낸스투데이","newsgn.com":"뉴스경남","mtnews.net":"기계신문","gndomin.com":"경남도민신문","thefairnews.co.kr":"더페어","queen.co.kr":"이코노미퀸",
+  "ppss.kr":"피플&이슈","digitalchosun.dizzo.com":"디지틀조선일보","4th.kr":"포쓰저널","weekly.hankooki.com":"주간한국","jnilbo.com":"전남일보","newscammp.co.kr":"뉴스캠프",
+  "slist.kr":"싱글리스트","worktoday.co.kr":"워크투데이","m-i.kr":"매일일보","klnews.co.kr":"물류신문","mhj21.com":"문화저널21","game.dailyesports.com":"데일리게임",
+  "thevaluenews.co.kr":"더밸류뉴스","ulsanpress.net":"울산신문","weeklytoday.com":"위클리오늘","biz.sbs.co.kr":"SBS Biz","ngetnews.com":"뉴스저널리즘","00news.co.kr":"공공뉴스",
   "imaeil.com":"매일신문","kwnews.co.kr":"강원일보","daejonilbo.com":"대전일보","beopbo.com":"법보신문","leaders.kr":"리더스경제","busaneconomy.com":"부산제일경제",
 };
 // 통신사(중복 시 대표로 우선 선택)
