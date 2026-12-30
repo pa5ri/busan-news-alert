@@ -577,7 +577,7 @@ function saveState() {
     pollRecent: pollRecent.slice(-300),
     pollIndexInit: !!state.pollIndexInit,
     wxDate: state.wxDate || "",
-    jeonSeen: [...jeonSeen].slice(-4000),
+    jeonSeen: [...jeonSeen].slice(-12000),   // (12/30) 새 조건은 옛 기사가 섞여 와 장부가 빨리 찬다
     jeonInit: !!state.jeonInit,
     jeonQ: (state.jeonQ || []).slice(-300),
     topicAuto: state.topicAuto || {},
@@ -1694,6 +1694,13 @@ async function maybeMorningBrief() {
 //       집계 시 "제목·요약에 전재수 OR 색인에 URL"을 언급으로 본다. 총 건수(모집단)는 변하지 않는다.
 // 첫 실행은 1,000건 한도까지 거슬러 올라가 지난 열흘치를 채운다(state.jeonInit).
 const JEON_INTERVAL_MS = 10 * 60e3;
+// (12/30) 네이버 새 조건(2027-01-25 16시~, 관련도순 20건씩·최대 200건) 대비. 실측(jeon-probe, 12/30): 「전재수」 200건은 최근 48시간 기사의 39%,
+//   「전재수 부산」 200건은 84%, 여러 검색어를 합치면 90%. 그래서 새 조건에서는 검색어 여러 개를 200건씩 훑고, 받은 기사를 보도 시각으로 거른다.
+//   호출: 검색어 2개 × 10회 = 20회/번, 20분마다 = 하루 1,440회.
+const JEON_NEW_Q = (process.env.JEON_NEW_Q || "전재수 부산|전재수").split("|").map(x => x.trim()).filter(Boolean);
+const JEON_NEW_INTERVAL_MS = Number(process.env.JEON_NEW_INTERVAL_MIN || 20) * 60e3;
+const JEON_SEND_MAX_AGE_MS = 48 * 3600e3;     // 이보다 오래된 기사는 방에 보내지 않고 기록만(늦게 잡힌 옛 기사가 새 기사처럼 올라오지 않게)
+const JEON_ARCHIVE_MAX_AGE_MS = 7 * 86400e3;  // 이보다 오래된 기사는 기록도 하지 않는다(관련도순에 섞여 오는 옛 기사 — 이미 기록돼 있을 것이고, 장부 밖이면 중복으로 쌓인다)
 const normUrl = u => String(u || "").replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/#.*$/, "").replace(/\/$/, "");
 const jeonSeen = new Set(state.jeonSeen || []);
 let jeonLast = state.jeonLast || 0;
@@ -1735,32 +1742,41 @@ async function flushJeonRoom() {
   if (sentN) console.log(`  🧭 전재수 언론보도 방 +${sentN}건${state.jeonQ.length ? ` (대기 ${state.jeonQ.length})` : ""}`);
 }
 async function runJeonIndex() {
-  if (Date.now() - jeonLast < JEON_INTERVAL_MS) return;
+  const isNew = naverMode() === "new";
+  if (Date.now() - jeonLast < (isNew ? JEON_NEW_INTERVAL_MS : JEON_INTERVAL_MS)) return;
   jeonLast = Date.now();
   state.jeonQ = state.jeonQ || [];
-  const pages = state.jeonInit ? [1] : [1, 101, 201, 301, 401, 501, 601, 701, 801, 901];
-  let added = 0; const fresh = [];
-  for (const start of pages) {
-    const res = await naverNews(naverH, "전재수", { offset: start - 1, newWant: start === 1 ? 40 : 100 });   // 새 조건: 평소 40건(하루 약 288건)
-    if (!res.ok) { if (!res.skipped) console.error("전재수 색인 검색 실패:", res.status, res.why || ""); break; }
+  // 옛 조건: 「전재수」 최신순 100건(첫 적재 때만 1,000건). 새 조건: 검색어마다 관련도순 200건.
+  const jobs = isNew ? JEON_NEW_Q.map(q => ({ q, offset: 0, want: 200 }))
+    : (state.jeonInit ? [1] : [1, 101, 201, 301, 401, 501, 601, 701, 801, 901]).map(start => ({ q: "전재수", offset: start - 1, want: 100 }));
+  let added = 0, tooOld = 0, lateOnly = 0; const fresh = [];
+  for (const job of jobs) {
+    const res = await naverNews(naverH, job.q, { offset: job.offset, newWant: job.want });
+    if (!res.ok) { if (!res.skipped) console.error("전재수 색인 검색 실패:", job.q, res.status, res.why || ""); if (isNew && res.items.length) { /* 받은 데까지는 쓴다 */ } else break; }
     const j = { items: res.items };
-    if (!res.items.length) break;
+    if (!res.items.length) { if (isNew) continue; break; }
     for (const it of j.items || []) {
       const url = it.originallink || it.link, k = normUrl(url);
       if (!k || jeonSeen.has(k)) continue;
       jeonSeen.add(k);
       // 동명이인 제외: 전재수 옥천군의원(2026-09-15 실측 3건) — 시장 언급 집계에 섞이지 않게
       if (/옥천/.test(strip(it.title) + " " + strip(it.description || ""))) continue;
-      const day = new Date(new Date(it.pubDate).getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+      const pubMs = new Date(it.pubDate).getTime(), age = Date.now() - pubMs;
+      if (isNew && !(age < JEON_ARCHIVE_MAX_AGE_MS)) { tooOld++; continue; }   // 관련도순에 섞여 온 옛 기사(날짜를 못 읽은 것 포함)
+      const day = new Date(pubMs + 9 * 3600e3).toISOString().slice(0, 10);
       try {
         mkdirSync("archive/jeon", { recursive: true });
         appendFileSync(`archive/jeon/${day}.jsonl`, JSON.stringify({ url, link: it.link, t: strip(it.title), pub: it.pubDate }) + "\n");
-        added++; if (state.jeonInit) fresh.push(it);
+        added++;
+        if (state.jeonInit) { if (isNew && age > JEON_SEND_MAX_AGE_MS) lateOnly++; else fresh.push(it); }
       } catch (e) { console.error("전재수 색인 기록 실패:", e.message); }
     }
+    if (isNew) { await new Promise(r => setTimeout(r, 150)); continue; }
     if ((j.items || []).length < 100) break;
     await new Promise(r => setTimeout(r, 150));
   }
+  if (isNew) fresh.sort((a, b) => new Date(a.pubDate) - new Date(b.pubDate));   // 새 조건은 순서가 뒤섞여 온다 — 보도 시각이 이른 것부터 보낸다
+  if (isNew && (tooOld || lateOnly)) console.log(`  전재수 색인(새 조건): 옛 기사 ${tooOld}건 건너뜀 · 48시간 넘어 기록만 ${lateOnly}건`);
   if (state.jeonInit && fresh.length) state.jeonQ = [...(state.jeonQ || []), ...fresh.map(it => ({ t: strip(it.title), n: pressInfo(it.originallink || it.link).name, l: it.link || it.originallink, p: it.pubDate, d: strip(it.description || "") }))].slice(-300);
   try { await flushJeonRoom(); } catch (e) { console.error("전재수 언론보도 방 오류:", e.message); }
   if (!state.jeonInit) { state.jeonInit = true; console.log(`전재수 색인 초기 적재: ${added}건`); }
