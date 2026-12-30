@@ -84,6 +84,17 @@ const PRESS_NAMES = {
   "ilyoseoul.co.kr":"일요서울","laborplus.co.kr":"참여와혁신","hidomin.com":"경북도민일보","hbnpress.com":"HBN뉴스","swtvnews.com":"SWTV","ibabynews.com":"베이비뉴스",
   "hdhy.co.kr":"현대해양","facttv.kr":"팩트TV","kr.aving.net":"에이빙","stnsports.co.kr":"STN뉴스","100ssd.co.kr":"백세시대","areyou.co.kr":"AU경제","sportsworldi.com":"스포츠월드",
   "finomy.com":"현대경제신문",
+  // (12/30 매칭 5차) 사용자 확인(141~200번)
+  "sports.hankooki.com":"스포츠한국","fntimes.com":"한국금융신문","news.einfomax.co.kr":"연합인포맥스","sisunnews.co.kr":"시선뉴스","ebn.co.kr":"EBN산업경제","jasm.co.kr":"중앙신문",
+  "bosa.co.kr":"의학신문","venturesquare.net":"벤처스퀘어","newsway.co.kr":"뉴스웨이","ksg.co.kr":"코리아쉬핑가제트","livebiz.today":"생생비즈플러스","incheontoday.com":"인천투데이",
+  "rcast.co.kr":"리얼캐스트","kyosu.net":"교수신문","thefirstmedia.net":"더퍼스트미디어","wsobi.com":"여성소비자신문","sisain.co.kr":"시사IN","namdonews.com":"남도일보",
+  "techholic.co.kr":"테크홀릭","zdnet.co.kr":"지디넷코리아","labortoday.co.kr":"매일노동뉴스","civicnews.com":"시빅뉴스","safetynews.co.kr":"안전신문","gimhaenews.co.kr":"김해뉴스",
+  "koreareport.co.kr":"코리아리포트","smarttoday.co.kr":"스마트투데이","newsmap.co.kr":"뉴스맵","sportsseoul.com":"스포츠서울","economytalk.kr":"이코노미톡뉴스",
+  "dailyesports.com":"데일리e스포츠","cnbizm.com":"문화경제CNB저널","thereport.co.kr":"더리포트","m-joongang.com":"월간중앙","ekoreanews.co.kr":"이코리아","bizhankook.com":"비즈한국",
+  "bntnews.co.kr":"bnt뉴스","goodmorningcc.com":"굿모닝충청","cwn.kr":"CWN뉴스","thesportstimes.co.kr":"스포츠타임스","sateconomy.co.kr":"토요경제","news.dealsitetv.com":"딜사이트경제TV",
+  "womentimes.co.kr":"우먼타임스","sisaon.co.kr":"시사오늘","thebigdata.co.kr":"빅데이터뉴스","apnews.kr":"AP신문","e-science.co.kr":"이코노미사이언스","discoverynews.kr":"디스커버리뉴스",
+  "the-biz.co.kr":"더비즈","electimes.com":"전기신문","junggi.co.kr":"중기이코노미","lak.co.kr":"환경과조경","tokenpost.kr":"토큰포스트","catchnews.kr":"캐치뉴스","ezyeconomy.com":"이지경제",
+  "todayeconomic.com":"투데이e코노믹","asiaa.co.kr":"아시아에이","fsnews.co.kr":"대한급식신문","ceoscoredaily.com":"CEO스코어데일리","dynews.co.kr":"동양일보","obsnews.co.kr":"OBS경인TV",
   "imaeil.com":"매일신문","kwnews.co.kr":"강원일보","daejonilbo.com":"대전일보","beopbo.com":"법보신문","leaders.kr":"리더스경제","busaneconomy.com":"부산제일경제",
 };
 // 통신사(중복 시 대표로 우선 선택)
