@@ -582,6 +582,7 @@ function saveState() {
     jeonQ: (state.jeonQ || []).slice(-300),
     topicAuto: state.topicAuto || {},
     jeonLast,
+    jeonWideI: state.jeonWideI || 0,
     tgOffset: state.tgOffset || 0,
     briefOffset: state.briefOffset || 0,
     briefedFor: state.briefedFor || "",
@@ -1698,6 +1699,9 @@ const JEON_INTERVAL_MS = 10 * 60e3;
 //   「전재수 부산」 200건은 84%, 여러 검색어를 합치면 90%. 그래서 새 조건에서는 검색어 여러 개를 200건씩 훑고, 받은 기사를 보도 시각으로 거른다.
 //   호출: 검색어 2개 × 10회 = 20회/번, 20분마다 = 하루 1,440회.
 const JEON_NEW_Q = (process.env.JEON_NEW_Q || "전재수 부산|전재수").split("|").map(x => x.trim()).filter(Boolean);
+// (12/30) 돌림 검색어 — 위 두 개가 놓치는 기사를 메운다. 한 번에 하나씩 차례로 200건을 훑어 약 3시간에 한 바퀴. 기사는 48시간 안에 한 번만 잡히면 된다.
+//   호출: 10회/번 × 72번 = 하루 720회(고정 검색어와 합쳐 2,160회, 다른 검색까지 약 3,400회 — 하루 정지선 4,000회 안).
+const JEON_NEW_WIDE = (process.env.JEON_NEW_WIDE || "전재수 부산시|전재수 시장은|전재수 북항|전재수 해양수도|전재수 국민의힘|전재수 민주당|전재수 대통령|전재수 시의회|전재수 산업은행").split("|").map(x => x.trim()).filter(Boolean);
 const JEON_NEW_INTERVAL_MS = Number(process.env.JEON_NEW_INTERVAL_MIN || 20) * 60e3;
 const JEON_SEND_MAX_AGE_MS = 48 * 3600e3;     // 이보다 오래된 기사는 방에 보내지 않고 기록만(늦게 잡힌 옛 기사가 새 기사처럼 올라오지 않게)
 const JEON_ARCHIVE_MAX_AGE_MS = 7 * 86400e3;  // 이보다 오래된 기사는 기록도 하지 않는다(관련도순에 섞여 오는 옛 기사 — 이미 기록돼 있을 것이고, 장부 밖이면 중복으로 쌓인다)
@@ -1747,7 +1751,9 @@ async function runJeonIndex() {
   jeonLast = Date.now();
   state.jeonQ = state.jeonQ || [];
   // 옛 조건: 「전재수」 최신순 100건(첫 적재 때만 1,000건). 새 조건: 검색어마다 관련도순 200건.
-  const jobs = isNew ? JEON_NEW_Q.map(q => ({ q, offset: 0, want: 200 }))
+  const wide = isNew && JEON_NEW_WIDE.length ? JEON_NEW_WIDE[(state.jeonWideI || 0) % JEON_NEW_WIDE.length] : "";
+  if (wide) state.jeonWideI = ((state.jeonWideI || 0) + 1) % JEON_NEW_WIDE.length;
+  const jobs = isNew ? [...JEON_NEW_Q, wide].filter(Boolean).map(q => ({ q, offset: 0, want: 200 }))
     : (state.jeonInit ? [1] : [1, 101, 201, 301, 401, 501, 601, 701, 801, 901]).map(start => ({ q: "전재수", offset: start - 1, want: 100 }));
   let added = 0, tooOld = 0, lateOnly = 0; const fresh = [];
   for (const job of jobs) {
