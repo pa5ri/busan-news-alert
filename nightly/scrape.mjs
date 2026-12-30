@@ -61,7 +61,9 @@ const isMarker = t => /^\[?(오프닝|클로징)|\[(뉴스9|930뉴스|뉴스광�
 async function kbs9Central() {
   const u = `https://news.kbs.co.kr/api/getNewsList?currentPageNo=1&rowsPerPage=64&exceptPhotoYn=Y&broadCode=0001&broadDate=${D}&needReporterInfo=Y&orderBy=broadDate_desc%2CbroadOrder_asc`;
   const j = await (await fetch(u, { headers: KBS_H })).json();
-  return (j.data || []).map(kbsMap).filter(it => it.title.length > 4 && !isMarker(it.title)).reverse();
+  const out = (j.data || []).map(kbsMap).filter(it => it.title.length > 4 && !isMarker(it.title)).reverse();
+  out.closed = (j.data || []).some(n => /^\[?클로징/.test(cleanTitle(n.newsTitle)));   // 클로징 표시가 게시됐는가
+  return out;
 }
 // KBS부산 뉴스9: 지역 API는 그날 부산 지역 '전 프로그램'(뉴스광장·930뉴스·뉴스7·뉴스9)을
 // 시간 역순으로 한꺼번에 준다. 각 방송분은 [클로징] → 리포트들 → [헤드라인/오프닝] 순서이므로,
@@ -336,9 +338,10 @@ try {
   // ⚠ SBS 목록은 최근 기사에 절대날짜 대신 상대 표기("방금 전"·"N분 전"·"N시간 전"·"어제")를 섞어 쓴다
   //   (2026-07-26 실측 — 당일 기사가 전부 상대 표기라 0건 오탐). 상대 표기를 날짜로 환산해 함께 매칭한다.
   try {
-    const items = await withPage("https://news.sbs.co.kr/news/keywordList.do?keyword=%EB%B6%80%EC%82%B0", p => p.evaluate((dDot, nowKstMs) => {
+    // (12/31) 목록은 한 쪽에 10건 — 그날 기사가 10건을 넘으면 1쪽만으로는 잘린다. 한 쪽이 전부 대상일 기사면 다음 쪽도 읽는다(최대 4쪽).
+    const sbsKwPage = pg => withPage("https://news.sbs.co.kr/news/keywordList.do?keyword=%EB%B6%80%EC%82%B0" + (pg > 1 ? "&pageIdx=" + pg : ""), p => p.evaluate((dDot, nowKstMs) => {
       const dayOf = ms => new Date(ms).toISOString().slice(0, 10).replace(/-/g, ".");
-      const m = new Map();
+      const m = new Map(); let rows = 0;
       document.querySelectorAll('a[href*="endPage.do?news_id="]').forEach(a => {
         const box = a.closest('li,div') || a;
         const boxText = (box.textContent||'').replace(/\s+/g,' ');
@@ -355,10 +358,18 @@ try {
           else if (hr) ok = dayOf(nowKstMs - Number(hr[1]) * 3600000) === dDot;
           else if (/어제/.test(boxText)) ok = dayOf(nowKstMs - 86400000) === dDot;
         }
+        rows++;
         if (ok) m.set(id, { title: t, url: `https://news.sbs.co.kr/news/endPage.do?news_id=${id}` });
       });
-      return [...m.values()];
+      return { list: [...m.values()], rows };
     }, D_DOT, Date.now() + 9 * 3600 * 1000));
+    const items = [];
+    for (let pg = 1; pg <= 4; pg++) {
+      const r = await sbsKwPage(pg);
+      for (const it of r.list) if (!items.some(x => x.url === it.url)) items.push(it);
+      if (pg > 1) console.log(`  SBS 부산관련: ${pg}쪽에서 ${r.list.length}건`);
+      if (!r.rows || r.list.length < r.rows) break;   // 이 쪽에 다른 날 기사가 섞여 있으면 그날 기사는 여기서 끝
+    }
     push("부산방송", "SBS 부산관련", items.slice(0, 25), items.length === 0 ? `${D_DOT}자 부산 태그 기사 없음` : undefined);
   } catch (e) { push("부산방송","SBS 부산관련",[],"실패: "+e.message); }
 
@@ -381,6 +392,28 @@ try {
     }
     push("부산방송", "KBS부산 뉴스9", kbsB, kbsB.closed ? undefined : (kbsB.length ? "클로징 마커 없이 마감 — 방송 중 게시분까지만" : undefined));
   } catch (e) { push("부산방송","KBS부산 뉴스9",[],"API 실패: "+e.message); }
+  // ---- (12/31) KBS 뉴스9 다시 받기 ----
+  // 리포트가 방송 뒤에 순서대로 올라온다(12/30 실측: 마지막 게시 22:13). 22:01에 받은 목록은 최근 열흘 중 닷새가 1~9건 모자랐다.
+  // 클로징 표시가 있고, 2분 간격으로 두 번 받아 건수가 같을 때 확정한다(클로징 뒤에 올라오는 리포트도 있어 표시만으로는 모자라다). 최대 22:40.
+  try {
+    let prev = -1, fin = null, settled = false;
+    for (let i = 0; i < 20; i++) {
+      fin = await kbs9Central();
+      const nowK = new Date(Date.now() + 9 * 3600 * 1000), kMin = nowK.getUTCHours() * 60 + nowK.getUTCMinutes();
+      if (D !== todayKST) { settled = true; break; }
+      if (fin.closed && fin.length === prev) { settled = true; break; }
+      if (kMin >= 22 * 60 + 40 || kMin < 21 * 60) break;
+      prev = fin.length;
+      console.log(`KBS 뉴스9: 게시가 아직 이어지는 중(${fin.length}건${fin.closed ? "" : ", 클로징 없음"}) — 2분 뒤 재확인`);
+      await new Promise(r => setTimeout(r, 120000));
+    }
+    const slot = results.find(r => r.source === "KBS 뉴스9");
+    if (slot && fin && fin.length >= slot.items.length) {
+      if (fin.length > slot.items.length) console.log(`KBS 뉴스9: 처음 ${slot.items.length}건 → 다시 받아 ${fin.length}건`);
+      slot.items = fin; delete slot.note;
+      if (!settled && fin.length) slot.note = "게시가 끝났는지 확인하지 못하고 마감 — 그때까지 올라온 것만";
+    }
+  } catch (e) { console.log("KBS 뉴스9 다시 받기 실패(처음 받은 목록을 쓴다):", e.message); }
 } finally {
   await browser.close();
 }
