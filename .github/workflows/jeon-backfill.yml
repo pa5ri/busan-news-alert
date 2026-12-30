@@ -1,0 +1,25 @@
+name: 전재수 언론보도 소급 발송
+
+# 손으로만 돌린다. 전재수 색인의 하루치를 「전재수 언론보도」 방(JEON_CHAT)에 시간순으로 올린다.
+on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "날짜(YYYY-MM-DD). 비우면 오늘"
+        required: false
+        default: ""
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 소급 발송
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          JEON_CHAT: ${{ vars.JEON_CHAT }}
+        run: node jeon-backfill.mjs ${{ github.event.inputs.date }}
