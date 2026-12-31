@@ -619,6 +619,8 @@ function saveState() {
     ordFailWarned: !!state.ordFailWarned,
     cityLawSeen: state.cityLawSeen,          // 없으면(첫 실행 전) 저장하지 않는다 — 첫 실행을 가리는 표지
     cityLawFail: state.cityLawFail || {},
+    cityFailSince: state.cityFailSince || 0,
+    cityFailWarned: !!state.cityFailWarned,
     naverCalls: dumpNaverStat(),
     feedSeen: (state.feedSeen || []).slice(-6000),
     feedInit: !!state.feedInit,
@@ -1873,7 +1875,24 @@ const durationMin = Number(process.env.POLL_DURATION_MIN || 0);
 if (intervalSec > 0 && durationMin > 0) {
   const until = Date.now() + durationMin * 60 * 1000;
   console.log(`반복 모드: ${intervalSec}초 간격, ${durationMin}분간`);
-  let lastOrdCheck = 0, lastEdCheck = 0;
+  let lastOrdCheck = 0, lastEdCheck = 0, cityRetryAt = 0;
+  // (12/31) 시청 입법예고 확인 — 깃허브(해외)에서 시청 사이트 접속이 자주 끊긴다(12/27~30 실측: 대부분 fetch failed, 12/30 공고 2건이 하루 넘게 밀림).
+  //   실패하면 30분이 아니라 10분 뒤에 다시 해서 접속이 되는 틈을 잡고, 6시간 내리 실패하면 그 방에 경보를 한 번 낸다(그전엔 경보가 없어 조용히 밀렸다).
+  const tryCityLaw = async () => {
+    if (!(TOPIC_GROUP && TOPICS["시청입법예고"])) return;
+    try {
+      await checkCityLaw(state, sendCityLaw);
+      if (state.cityFailSince) console.log(`🏢 시청 입법예고 접속 복구 (${Math.round((Date.now() - state.cityFailSince) / 60000)}분 만)`);
+      state.cityFailSince = 0; state.cityFailWarned = false; cityRetryAt = 0;
+    } catch (e) {
+      console.error("시청 입법예고 확인 실패:", e.message);
+      state.cityFailSince = state.cityFailSince || Date.now(); cityRetryAt = Date.now() + 10 * 60 * 1000;
+      if (!state.cityFailWarned && Date.now() - state.cityFailSince > 6 * 3600e3) {
+        state.cityFailWarned = true;
+        try { await sendCityLaw(`⚠️ <b>[시청 입법예고 경보]</b>\n부산시청 누리집 접속이 6시간째 실패하고 있습니다. 복구되면 밀린 공고를 오래된 순서로 이어 올립니다. 급하면 게시판을 직접 확인하세요.\nhttps://www.busan.go.kr/igosi?conGosiGbn=P`); } catch {}
+      }
+    }
+  };
   while (Date.now() < until) {
     try { await runOnce(); } catch (e) { console.error("폴링 오류:", e.message); }
     try { await checkSurge(); } catch (e) { console.error("급증 감지 오류:", e.message); }
@@ -1914,9 +1933,9 @@ if (intervalSec > 0 && durationMin > 0) {
         }
       } catch (e) { console.error("의정 확인 오류:", e.message); }
       // (12/9) 부산시청 입법예고 — 방 번호가 잡혀 있을 때만(없으면 기본 방으로 새지 않게). 의회 서버 경보와는 따로 센다.
-      if (TOPIC_GROUP && TOPICS["시청입법예고"]) { try { await checkCityLaw(state, sendCityLaw); } catch (e) { console.error("시청 입법예고 확인 실패:", e.message); } }
+      await tryCityLaw();
       saveState();
-    }
+    } else if (cityRetryAt && Date.now() > cityRetryAt) { await tryCityLaw(); saveState(); }
     const remain = until - Date.now();
     if (remain <= intervalSec * 1000) break;
     // 다음 뉴스 확인까지 대기하는 동안 20초마다 "TOP n" 명령 확인 (빠른 응답)
