@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync, existsSync, appendFileSync, mkdirSync } from "node:fs";
 import { loadDays, topIssues, formatRanking, articlesForLabel, topStories, formatStories, kstDate, tokensOf } from "./insight.mjs";
 import { loadLedger, saveLedger, updateLedger, composeContextBrief, issueArticles, sparkline } from "./issues.mjs";
-import { checkOrdinances, checkCityLaw } from "./ordinance.mjs";
+import { checkOrdinances, checkCityLaw, sendCityLawLocal } from "./ordinance.mjs";
 import { checkEditorials } from "./editorials.mjs";
 import { buildFrontpage, buildEditionMessages, LOCAL_PAPERS, buildEvening, buildMentionDigest, NATIONAL_PAPERS, EVENING_NATIONAL, scanMentions } from "./frontpage.mjs";
 import { isInterviewBody, interviewCheck, RE_MAYOR_QUOTE, RE_IV_TITLE } from "./interview.mjs";
@@ -1880,6 +1880,17 @@ if (intervalSec > 0 && durationMin > 0) {
   //   실패하면 30분이 아니라 10분 뒤에 다시 해서 접속이 되는 틈을 잡고, 6시간 내리 실패하면 그 방에 경보를 한 번 낸다(그전엔 경보가 없어 조용히 밀렸다).
   const tryCityLaw = async () => {
     if (!(TOPIC_GROUP && TOPICS["시청입법예고"])) return;
+    // (12/31) 먼저 이 PC가 받아 올려 둔 카드부터 — 회차가 시작할 때 받은 파일은 한 시간 전 것이라 저장소에서 지금 것을 직접 읽는다.
+    let localFresh = false;
+    try {
+      const br = process.env.GITHUB_REF_NAME || "main";
+      const { execSync } = await import("node:child_process");
+      execSync(`git fetch -q --depth=1 origin ${br}`, { stdio: "pipe", timeout: 60000 });
+      const feed = JSON.parse(execSync("git show FETCH_HEAD:citylaw-local.json", { stdio: "pipe", timeout: 30000 }).toString());
+      localFresh = Date.now() - Date.parse(feed.fetchedAt || 0) < 3 * 3600e3;
+      const n = await sendCityLawLocal(state, sendCityLaw, feed);
+      if (n) saveState();
+    } catch (e) { if (!/exists on disk|does not exist|not in 'FETCH_HEAD'/i.test(String(e.stderr || e.message))) console.error("시청 입법예고(이 PC 카드) 읽기 실패:", String(e.stderr || e.message).slice(0, 120)); }
     try {
       await checkCityLaw(state, sendCityLaw);
       if (state.cityFailSince) console.log(`🏢 시청 입법예고 접속 복구 (${Math.round((Date.now() - state.cityFailSince) / 60000)}분 만)`);
@@ -1887,7 +1898,8 @@ if (intervalSec > 0 && durationMin > 0) {
     } catch (e) {
       console.error("시청 입법예고 확인 실패:", e.message);
       state.cityFailSince = state.cityFailSince || Date.now(); cityRetryAt = Date.now() + 10 * 60 * 1000;
-      if (!state.cityFailWarned && Date.now() - state.cityFailSince > 6 * 3600e3) {
+      // 이 PC가 최근 3시간 안에 게시판을 확인해 올렸으면 경보를 내지 않는다(그쪽 통로로 공고가 올라오고 있다).
+      if (!localFresh && !state.cityFailWarned && Date.now() - state.cityFailSince > 6 * 3600e3) {
         state.cityFailWarned = true;
         try { await sendCityLaw(`⚠️ <b>[시청 입법예고 경보]</b>\n부산시청 누리집 접속이 6시간째 실패하고 있습니다. 복구되면 밀린 공고를 오래된 순서로 이어 올립니다. 급하면 게시판을 직접 확인하세요.\nhttps://www.busan.go.kr/igosi?conGosiGbn=P`); } catch {}
       }

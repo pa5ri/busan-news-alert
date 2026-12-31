@@ -543,6 +543,22 @@ export async function checkCityLaw(state, send) {
   if (first) { state.cityLawSeen = [...seen].sort((a, b) => a - b); console.log(`🏢 시청 입법예고 첫 실행 — ${seen.size}건을 본 것으로 기록(발송 없음)`); }
 }
 
+/** (12/31) 이 PC가 받아 저장소에 올려 둔 카드(citylaw-local.json)에서 장부에 없는 공고만 오래된 순으로 보낸다. 보낸 건수를 돌려준다.
+ *  깃허브에서 시청 누리집 접속이 끊길 때의 보조 통로 — 장부(state.cityLawSeen)는 여기 하나뿐이라 직접 확인과 겹쳐도 두 번 나가지 않는다. */
+export async function sendCityLawLocal(state, send, feed) {
+  if (!Array.isArray(state.cityLawSeen) || !feed || !Array.isArray(feed.cards)) return 0;   // 첫 실행 전(장부 없음)에는 보내지 않는다
+  const seen = new Set(state.cityLawSeen); let n = 0;
+  const cards = feed.cards.filter(c => c && Number(c.sno) && typeof c.card === "string" && c.card.length > 20).sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.sno - b.sno);
+  for (const c of cards) {
+    if (seen.has(Number(c.sno))) continue;
+    if (n) await new Promise(r => setTimeout(r, 3500));
+    await send(c.card);
+    seen.add(Number(c.sno)); state.cityLawSeen = [...seen].sort((a, b) => a - b).slice(-400); n++;
+    console.log(`🏢 시청 입법예고 발송(이 PC가 받아 둔 카드): ${String(c.title || "").slice(0, 30)}`);
+  }
+  return n;
+}
+
 // sendLaw = 입법예고 봇, sendBill = 의안정보 봇 (분리 운영)
 export async function checkOrdinances(state, sendLaw, sendBill) {
   // 성공 여부를 돌려준다 — 호출부가 연속 실패(서버 차단 재발)를 감지해 경보를 낼 수 있게(2026-09-19)
