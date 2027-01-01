@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync, existsSync, appendFileSync, mkdirSync } fr
 import { loadDays, topIssues, formatRanking, articlesForLabel, topStories, formatStories, kstDate, tokensOf } from "./insight.mjs";
 import { loadLedger, saveLedger, updateLedger, composeContextBrief, issueArticles, sparkline } from "./issues.mjs";
 import { checkOrdinances, checkCityLaw, sendCityLawLocal } from "./ordinance.mjs";
+import { betterContext } from "./jeon-ctx.mjs";
 import { checkEditorials } from "./editorials.mjs";
 import { buildFrontpage, buildEditionMessages, LOCAL_PAPERS, buildEvening, buildMentionDigest, NATIONAL_PAPERS, EVENING_NATIONAL, scanMentions } from "./frontpage.mjs";
 import { isInterviewBody, interviewCheck, RE_MAYOR_QUOTE, RE_IV_TITLE } from "./interview.mjs";
@@ -1742,7 +1743,10 @@ async function flushJeonRoom() {
   // (12/30) 통합 모니터링 방과 같은 꼴로 한 건씩 — [매체] 제목 / 링크 / 네이버가 돌려준 본문 발췌(전재수가 나오는 대목, 이름은 굵게).
   while (state.jeonQ.length) {
     const part = state.jeonQ.slice(0, 1), x = part[0];
-    const ctx = esc(String(x.d || "").slice(0, 300)).replace(/전재수/g, "<b>전재수</b>");
+    // (1/1) 네이버 발췌가 「…올해 초매식에서는, 전재수...」처럼 이름 바로 뒤에서 잘리면 맥락을 알 수 없다 → 그럴 때만 언론사 원문에서 그 문장부터 가져온다(jeon-ctx.mjs).
+    //   수집을 막아 둔 언론사·읽기 실패는 네이버 발췌 그대로. 한 번 시도한 결과는 대기열에 적어 두어 전송 재시도 때 다시 받지 않는다.
+    if (x.o && x.d2 === undefined) { x.d2 = await betterContext(x.o, x.d); if (x.d2) console.log(`  🧭 발췌 보강(원문): ${String(x.t).slice(0, 30)}`); }
+    const ctx = esc(String(x.d2 || x.d || "").slice(0, 300)).replace(/전재수/g, "<b>전재수</b>");
     const text = `<b>[${esc(x.n)}] ${esc(x.t)}</b>\n\n` + (ctx ? `${ctx}\n` : "") + x.l;   // 제목 굵게 → 본문 발췌(이름 굵게) → 링크(미리보기 카드)
     const dest = JEON_CHAT ? { chat_id: JEON_CHAT } : { chat_id: TOPIC_GROUP, message_thread_id: TOPICS[JEON_ROOM] };
     if (!await tgSend({ ...dest, text, parse_mode: "HTML" }, JEON_ROOM)) break;
@@ -1788,7 +1792,7 @@ async function runJeonIndex() {
   }
   if (isNew) fresh.sort((a, b) => new Date(a.pubDate) - new Date(b.pubDate));   // 새 조건은 순서가 뒤섞여 온다 — 보도 시각이 이른 것부터 보낸다
   if (isNew && (tooOld || lateOnly)) console.log(`  전재수 색인(새 조건): 옛 기사 ${tooOld}건 건너뜀 · 48시간 넘어 기록만 ${lateOnly}건`);
-  if (state.jeonInit && fresh.length) state.jeonQ = [...(state.jeonQ || []), ...fresh.map(it => ({ t: strip(it.title), n: pressInfo(it.originallink || it.link).name, l: it.link || it.originallink, p: it.pubDate, d: strip(it.description || "") }))].slice(-300);
+  if (state.jeonInit && fresh.length) state.jeonQ = [...(state.jeonQ || []), ...fresh.map(it => ({ t: strip(it.title), n: pressInfo(it.originallink || it.link).name, l: it.link || it.originallink, o: it.originallink || "", p: it.pubDate, d: strip(it.description || "") }))].slice(-300);
   try { await flushJeonRoom(); } catch (e) { console.error("전재수 언론보도 방 오류:", e.message); }
   if (!state.jeonInit) { state.jeonInit = true; console.log(`전재수 색인 초기 적재: ${added}건`); }
   else if (added) console.log(`  전재수 색인 +${added}`);
