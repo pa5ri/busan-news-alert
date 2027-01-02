@@ -40,7 +40,7 @@ const PRESS = {
   "heraldcorp.com":"헤럴드경제","asiae.co.kr":"아시아경제","ajunews.com":"아주경제","etnews.com":"전자신문",
   "busan.com":"부산일보","kookje.co.kr":"국제신문","knn.co.kr":"KNN","busanmbc.co.kr":"부산MBC",
   "nocutnews.co.kr":"노컷뉴스","ohmynews.com":"오마이뉴스","pressian.com":"프레시안","sisajournal.com":"시사저널",
-  "newspim.com":"뉴스핌","viewsnnews.com":"뷰스앤뉴스","dongponews.net":"재외동포신문","dailian.co.kr":"데일리안","newdaily.co.kr":"뉴데일리","wowtv.co.kr":"한국경제TV",
+  "newspim.com":"뉴스핌","viewsnnews.com":"뷰스앤뉴스","dongponews.net":"재외동포신문","joygm.com":"광명지역신문","dailian.co.kr":"데일리안","newdaily.co.kr":"뉴데일리","wowtv.co.kr":"한국경제TV",
   "biz.chosun.com":"조선비즈","gukjenews.com":"국제뉴스","newsworks.co.kr":"뉴스웍스","kado.net":"강원도민일보",
 };
 // (12/30) 이름만 붙이는 표 — 위 PRESS는 '주요 매체' 판정(mapped)에도 쓰이므로 건드리지 않는다. 여기 매체는 이름만 한글로 나오고 거름 규칙은 그대로다.
