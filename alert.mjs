@@ -5,7 +5,8 @@ import { readFileSync, writeFileSync, existsSync, appendFileSync, mkdirSync } fr
 import { loadDays, topIssues, formatRanking, articlesForLabel, topStories, formatStories, kstDate, tokensOf } from "./insight.mjs";
 import { loadLedger, saveLedger, updateLedger, composeContextBrief, issueArticles, sparkline } from "./issues.mjs";
 import { checkOrdinances, checkCityLaw, sendCityLawLocal } from "./ordinance.mjs";
-import { betterContext, collapseSameShots } from "./jeon-ctx.mjs";
+import { betterContext, collapseSameShots, blockedByRobots } from "./jeon-ctx.mjs";
+import { fetchHtml, extract } from "./bodytext.mjs";
 import { checkEditorials } from "./editorials.mjs";
 import { buildFrontpage, buildEditionMessages, LOCAL_PAPERS, buildEvening, buildMentionDigest, NATIONAL_PAPERS, EVENING_NATIONAL, scanMentions } from "./frontpage.mjs";
 import { isInterviewBody, interviewCheck, RE_MAYOR_QUOTE, RE_IV_TITLE } from "./interview.mjs";
@@ -698,25 +699,43 @@ async function readFeeds() {
     "언론사 직접 수집이 정상으로 돌아왔습니다"); } catch (e) { console.error("직접 수집 경보 오류:", e.message); }
   return { items, okN, total: report.length };
 }
+// (1/2) 직접 수집 기사에 전재수가 나오는지 — 제목·요약에 없으면 원문을 열어 본문에서 찾는다(발송 없음, 기록만).
+//   돌려줌: "제목" | "본문" | ""(본문에도 없음) | "미확인"(수집 금지·열기 실패·회차 한도 초과)
+const FEED_BODY_MAX = 25;   // 한 번 확인(5분)에 여는 원문 수 한도 — 매체에 부담을 주지 않게
+async function feedJeonMark(it, budget) {
+  if (/전재수/.test(it.title + " " + (it.description || ""))) return "제목";
+  if (budget.n >= FEED_BODY_MAX) return "미확인";
+  budget.n++;
+  try {
+    if (await blockedByRobots(new URL(it.link).origin)) return "미확인";
+    const r = await fetchHtml(it.link, 10000);
+    if (r.err) return "미확인";
+    const body = extract(r.html, it.link).body;
+    await new Promise(res => setTimeout(res, 500));
+    if (!body) return "미확인";
+    return /전재수/.test(body) ? "본문" : "";
+  } catch { return "미확인"; }
+}
 // shadow: 새로 본 기사를 발송 없이 기록만.
 async function runFeedShadow() {
   if (FEED_MODE !== "shadow" || Date.now() - feedLast < FEED_INTERVAL_MS) return;
   feedLast = Date.now();
   const { items, okN, total } = await readFeeds();
-  let added = 0;
+  let added = 0; const budget = { n: 0 }, mark = { 제목: 0, 본문: 0, 미확인: 0 };
   for (const it of items) {
     const k = feedKey(it);
     if (feedSeen.has(k)) continue;
     feedSeen.add(k);
     if (!state.feedInit) continue;                     // 첫 회차는 밀린 것을 기록하지 않는다
+    const jeon = await feedJeonMark(it, budget); if (jeon) mark[jeon]++;
     try {
       mkdirSync("archive/shadow", { recursive: true });
-      appendFileSync(`archive/shadow/${kstDate(0)}.jsonl`, JSON.stringify({ t: it.title, src: it.feed, pub: it.pubDate, url: it.link, ctx: it.description.slice(0, 200), at: new Date().toISOString() }) + "\n");
+      appendFileSync(`archive/shadow/${kstDate(0)}.jsonl`, JSON.stringify({ t: it.title, src: it.feed, pub: it.pubDate, url: it.link, ctx: it.description.slice(0, 200), jeon, at: new Date().toISOString() }) + "\n");
       added++;
     } catch (e) { console.error("직접 수집 기록 실패:", e.message); }
   }
   state.feedInit = true; state.feedSeen = [...feedSeen];
-  console.log(`  직접 수집(기록만): 피드 ${okN}/${total} · 걸린 기사 ${items.length} · 새로 기록 ${added}`);
+  console.log(`  직접 수집(기록만): 피드 ${okN}/${total} · 걸린 기사 ${items.length} · 새로 기록 ${added}` + (added ? ` · 전재수 제목 ${mark.제목}·본문 ${mark.본문}·미확인 ${mark.미확인}` : ""));
 }
 // live: 5분마다 새로 읽고, 그 사이 회차에는 빈 목록. 전환 첫 회차는 밀린 것을 흘려보내 한꺼번에 쏟아지지 않게 한다.
 async function liveFeedItems() {

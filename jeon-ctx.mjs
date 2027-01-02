@@ -28,7 +28,7 @@ async function get(url, ms = 8000) {
 }
 
 /** 이 언론사가 모든 수집기에 전체 금지(Disallow: /)를 걸어 두었는가 */
-async function blockedByRobots(origin) {
+export async function blockedByRobots(origin) {
   if (robotsCache.has(origin)) return robotsCache.get(origin);
   let blocked = false;
   const t = await get(origin + "/robots.txt", 5000);
