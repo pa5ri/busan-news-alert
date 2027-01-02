@@ -84,12 +84,59 @@ async function fetchFeed(f) {
   finally { clearTimeout(to); }
 }
 
+// ── RSS가 없는 매체의 자체 통로 (2027-01-02) ──
+// 부산일보: 자체 검색 자료 주소에 「전재수」로 묻는다 — 최신순, 본문까지 함께 온다(그래서 본문 확인이 따로 필요 없다).
+// 부산MBC: 뉴스 목록 화면의 최근 이틀치 — 지역 방송이라 거름말 없이 전부 넘기고, 이름은 뒤에서 본문을 열어 확인한다.
+// 돌려주는 모양은 fetchFeed와 같다. 항목의 keep=true 는 거름말을 건너뛴다는 뜻, jeon 은 이미 확인된 이름 위치.
+const SITE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
+const kstDay = (off = 0) => new Date(Date.now() + 9 * 3600e3 - off * 86400e3).toISOString().slice(0, 10);
+async function busanIlbo() {
+  const f = { name: "부산일보", url: "https://search.busan.com/openSearch/totalSearch" };
+  try {
+    const r = await fetch(f.url, { method: "POST", signal: AbortSignal.timeout(12000),
+      headers: { "User-Agent": SITE_UA, "Content-Type": "application/x-www-form-urlencoded", "Referer": "https://www.busan.com/search/index.php" },
+      body: new URLSearchParams({ query: "전재수", startCount: "0", listCount: "30", sfield: "TITLE,CONTENTS" }) });
+    if (!r.ok) return { ...f, ok: false, why: `HTTP ${r.status}`, items: [] };
+    const list = (await r.json()).CONTENTS_LIST || [];
+    const items = [];
+    for (const x of list) {
+      const title = clean(x.ART_TITLE), body = clean(x.ART_CONTENT), id = String(x.ARTICLE_ID || "");
+      if (!/^\d{15,}$/.test(id) || !title) continue;
+      const inTitle = /전재수/.test(title), i = body.indexOf("전재수");
+      if (!inTitle && i < 0) continue;                                   // 검색이 느슨하게 잡은 것은 버린다
+      const t = Date.parse(String(x.PRESSDATE || "").replace(" ", "T") + "+09:00");
+      items.push({ title, link: `https://www.busan.com/view/busan/view.php?code=${id}`, originallink: `https://www.busan.com/view/busan/view.php?code=${id}`,
+        description: (i >= 0 ? body.slice(Math.max(0, i - 60), i + 220) : body.slice(0, 280)), pubDate: new Date(t || Date.now()).toUTCString(), feed: f.name, keep: true, jeon: inTitle ? "제목" : "본문" });
+    }
+    return { ...f, ok: list.length > 0, why: list.length ? "" : "검색 결과 0건(주소·형식 변경 의심)", items };
+  } catch (e) { return { ...f, ok: false, why: e.name === "TimeoutError" ? "시간 초과" : e.message, items: [] }; }
+}
+async function busanMbc() {
+  const f = { name: "부산MBC", url: "https://busanmbc.co.kr/01_new/new01.asp" };
+  try {
+    const r = await fetch(f.url, { headers: { "User-Agent": SITE_UA, "Accept-Language": "ko-KR,ko;q=0.9" }, signal: AbortSignal.timeout(12000) });
+    if (!r.ok) return { ...f, ok: false, why: `HTTP ${r.status}`, items: [] };
+    const buf = Buffer.from(await r.arrayBuffer()); let html = buf.toString("utf8");
+    if (/euc-kr/i.test(html.slice(0, 1500)) || /charset=euc-kr/i.test(r.headers.get("content-type") || "")) html = new TextDecoder("euc-kr").decode(buf);
+    const days = new Set([kstDay(0), kstDay(1)]), seen = new Set(), items = []; let all = 0;
+    for (const m of html.matchAll(/NewsViewFunc\((\d+)\)["'][^>]*title=["']([^"']+)["']([\s\S]{0,1500}?)<\/a>/g)) {
+      all++;
+      const day = (m[3].match(/20\d\d-\d\d-\d\d/) || [])[0] || "";
+      if (seen.has(m[1]) || !days.has(day)) continue; seen.add(m[1]);
+      const link = `https://busanmbc.co.kr/01_new/new01_view.asp?idx=${m[1]}`;
+      items.push({ title: clean(m[2]), link, originallink: link, description: "", pubDate: new Date().toUTCString(), feed: f.name, keep: true });
+    }
+    return { ...f, ok: all > 0, why: all ? "" : "목록 0건(화면 구조 변경 의심)", items };
+  } catch (e) { return { ...f, ok: false, why: e.name === "TimeoutError" ? "시간 초과" : e.message, items: [] }; }
+}
+export const SITES = [busanIlbo, busanMbc];
+
 // 모든 피드를 한 번 읽는다. { items: 거름말에 걸린 기사(주소 중복 제거), report: 피드별 성공·실패 }
 export async function collectFeeds(feeds = FEEDS) {
-  const results = await Promise.all(feeds.map(fetchFeed));
+  const results = await Promise.all([...feeds.map(fetchFeed), ...(feeds === FEEDS ? SITES.map(fn => fn()) : [])]);
   const seen = new Set(), items = [];
   for (const r of results) for (const it of r.items) {
-    if (!FEED_WORDS.test(it.title) && !FEED_WORDS.test(it.description)) continue;
+    if (!it.keep && !FEED_WORDS.test(it.title) && !FEED_WORDS.test(it.description)) continue;
     const k = it.link.replace(/^https?:\/\/(www\.)?/, "").replace(/#.*$/, "");
     if (seen.has(k)) continue; seen.add(k); items.push(it);
   }

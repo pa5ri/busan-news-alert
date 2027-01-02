@@ -28,7 +28,10 @@ async function get(url, ms = 8000) {
 }
 
 /** 이 언론사가 모든 수집기에 전체 금지(Disallow: /)를 걸어 두었는가 */
+// (2027-01-02 사용자 결정) 부산일보·부산MBC는 robots 전체 금지지만 기준을 풀고 직접 읽는다 — 개인 수집, 요청은 드물게(5분에 한 번·기사당 한 번).
+const ROBOTS_LIFTED = /(^|\.)busan\.com$|(^|\.)busanmbc\.co\.kr$/;
 export async function blockedByRobots(origin) {
+  try { if (ROBOTS_LIFTED.test(new URL(origin).hostname)) return false; } catch {}
   if (robotsCache.has(origin)) return robotsCache.get(origin);
   let blocked = false;
   const t = await get(origin + "/robots.txt", 5000);

@@ -26,6 +26,10 @@ export async function fetchHtml(url, ms = 15000) {
 }
 
 export function extract(html, url) {
+  if (/busanmbc\.co\.kr/.test(url)) {   // (2027-01-02) 부산MBC: 본문은 entry-content 틀, 그 뒤 「다른 기사」 목록(nsvl_)에 남의 제목이 섞이므로 거기서 자른다
+    const i = html.search(/<div[^>]*class="[^"]*entry-content/);
+    if (i >= 0) { const j = html.indexOf("nsvl_", i); const b = toText(html.slice(i, j > i ? j : i + 8000)); if (b.length > 30) return { method: "busanmbc", body: b }; }
+  }
   if (/n\.news\.naver\.com/.test(url)) {
     const b = (html.match(/<article[^>]*id="dic_area"[^>]*>([\s\S]*?)<\/article>/) || [])[1];
     const s = (html.match(/<strong class="media_end_summary">([\s\S]*?)<\/strong>/) || [])[1] || "";

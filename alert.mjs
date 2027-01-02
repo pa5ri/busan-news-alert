@@ -703,6 +703,7 @@ async function readFeeds() {
 //   돌려줌: "제목" | "본문" | ""(본문에도 없음) | "미확인"(수집 금지·열기 실패·회차 한도 초과)
 const FEED_BODY_MAX = 25;   // 한 번 확인(5분)에 여는 원문 수 한도 — 매체에 부담을 주지 않게
 async function feedJeonMark(it, budget) {
+  if (it.jeon) return it.jeon;                        // 자체 검색(부산일보)은 이름 위치가 이미 확인돼 온다
   if (/전재수/.test(it.title + " " + (it.description || ""))) return "제목";
   if (budget.n >= FEED_BODY_MAX) return "미확인";
   budget.n++;
