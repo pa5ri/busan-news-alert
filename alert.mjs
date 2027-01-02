@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, existsSync, appendFileSync, mkdirSync } fr
 import { loadDays, topIssues, formatRanking, articlesForLabel, topStories, formatStories, kstDate, tokensOf } from "./insight.mjs";
 import { loadLedger, saveLedger, updateLedger, composeContextBrief, issueArticles, sparkline } from "./issues.mjs";
 import { checkOrdinances, checkCityLaw, sendCityLawLocal } from "./ordinance.mjs";
-import { betterContext } from "./jeon-ctx.mjs";
+import { betterContext, collapseSameShots } from "./jeon-ctx.mjs";
 import { checkEditorials } from "./editorials.mjs";
 import { buildFrontpage, buildEditionMessages, LOCAL_PAPERS, buildEvening, buildMentionDigest, NATIONAL_PAPERS, EVENING_NATIONAL, scanMentions } from "./frontpage.mjs";
 import { isInterviewBody, interviewCheck, RE_MAYOR_QUOTE, RE_IV_TITLE } from "./interview.mjs";
@@ -583,6 +583,7 @@ function saveState() {
     jeonSeen: [...jeonSeen].slice(-12000),   // (12/30) 새 조건은 옛 기사가 섞여 와 장부가 빨리 찬다
     jeonInit: !!state.jeonInit,
     jeonQ: (state.jeonQ || []).slice(-300),
+    jeonRecent: (state.jeonRecent || []).slice(-200),
     topicAuto: state.topicAuto || {},
     jeonLast,
     jeonWideI: state.jeonWideI || 0,
@@ -1747,7 +1748,7 @@ async function flushJeonRoom() {
     //   수집을 막아 둔 언론사·읽기 실패는 네이버 발췌 그대로. 한 번 시도한 결과는 대기열에 적어 두어 전송 재시도 때 다시 받지 않는다.
     if (x.o && x.d2 === undefined) { x.d2 = await betterContext(x.o, x.d); if (x.d2) console.log(`  🧭 발췌 보강(원문): ${String(x.t).slice(0, 30)}`); }
     const ctx = esc(String(x.d2 || x.d || "").slice(0, 300)).replace(/전재수/g, "<b>전재수</b>");
-    const text = `<b>[${esc(x.n)}] ${esc(x.t)}</b>\n\n` + (ctx ? `${ctx}\n` : "") + x.l;   // 제목 굵게 → 본문 발췌(이름 굵게) → 링크(미리보기 카드)
+    const text = `<b>[${esc(x.n)}] ${esc(x.t)}</b>${x.more ? ` <i>(같은 내용 사진·기사 외 ${x.more}건)</i>` : ""}\n\n` + (ctx ? `${ctx}\n` : "") + x.l;   // 제목 굵게 → 본문 발췌(이름 굵게) → 링크(미리보기 카드)
     const dest = JEON_CHAT ? { chat_id: JEON_CHAT } : { chat_id: TOPIC_GROUP, message_thread_id: TOPICS[JEON_ROOM] };
     if (!await tgSend({ ...dest, text, parse_mode: "HTML" }, JEON_ROOM)) break;
     state.jeonQ = state.jeonQ.slice(part.length); sentN += part.length;
@@ -1792,7 +1793,13 @@ async function runJeonIndex() {
   }
   if (isNew) fresh.sort((a, b) => new Date(a.pubDate) - new Date(b.pubDate));   // 새 조건은 순서가 뒤섞여 온다 — 보도 시각이 이른 것부터 보낸다
   if (isNew && (tooOld || lateOnly)) console.log(`  전재수 색인(새 조건): 옛 기사 ${tooOld}건 건너뜀 · 48시간 넘어 기록만 ${lateOnly}건`);
-  if (state.jeonInit && fresh.length) state.jeonQ = [...(state.jeonQ || []), ...fresh.map(it => ({ t: strip(it.title), n: pressInfo(it.originallink || it.link).name, l: it.link || it.originallink, o: it.originallink || "", p: it.pubDate, d: strip(it.description || "") }))].slice(-300);
+  if (state.jeonInit && fresh.length) {
+    // (1/2) 같은 매체가 같은 때 낸 같은 내용(사진 기사 묶음)은 한 건만 방에 보낸다 — 기록에는 위에서 이미 전부 남겼다.
+    const col = collapseSameShots(fresh.map(it => ({ t: strip(it.title), n: pressInfo(it.originallink || it.link).name, l: it.link || it.originallink, o: it.originallink || "", p: it.pubDate, d: strip(it.description || "") })), state.jeonRecent);
+    state.jeonRecent = col.recent;
+    if (col.dropped.length) console.log(`  전재수 언론보도 방: 같은 내용 묶음 ${col.dropped.length}건 접음 — ${col.dropped.slice(0, 3).map(x => `[${x.n}] ${String(x.t).slice(0, 18)}`).join(" / ")}`);
+    state.jeonQ = [...(state.jeonQ || []), ...col.keep].slice(-300);
+  }
   try { await flushJeonRoom(); } catch (e) { console.error("전재수 언론보도 방 오류:", e.message); }
   if (!state.jeonInit) { state.jeonInit = true; console.log(`전재수 색인 초기 적재: ${added}건`); }
   else if (added) console.log(`  전재수 색인 +${added}`);

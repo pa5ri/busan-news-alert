@@ -109,3 +109,27 @@ export async function betterContext(originalUrl, d) {
     return extractContext(toText(html), d);
   } catch { return ""; }
 }
+
+// ── 같은 매체가 같은 때 낸 같은 내용(사진 기사 묶음) 접기 (2027-01-02 사용자 요청) ──
+// 1/2 실측: 연합뉴스가 10:16에 초매식 사진 5장을 기사 5건으로 냈다(제목 두 가지, 설명글 같음) → 방에 같은 글이 줄줄이 올라왔다.
+// 규칙: 매체가 같고, 보도 시각이 30분 안이고, 제목이 같거나 발췌 앞 60자가 같으면 한 건만 보낸다(첫 건에 "외 n건" 표시).
+//   시각 차이가 크면 접지 않는다 — KBS 7시·9시, 부산MBC 아침·저녁처럼 같은 제목의 다른 방송분은 각각 보낸다.
+//   줄이는 것은 방에 보내는 것뿐이고, 기록(archive/jeon)에는 전부 남는다.
+const norm = x => String(x || "").replace(/[^0-9A-Za-z가-힣]/g, "");
+const WINDOW_MS = 30 * 60e3;
+const sameShot = (a, b) => a.n === b.n && Math.abs(a.pm - b.pm) <= WINDOW_MS && ((a.tk.length >= 6 && a.tk === b.tk) || (a.dk.length >= 40 && a.dk === b.dk));
+/** items: [{t,n,p,d,…}] (보낼 순서) · recent: 최근에 보낸 것의 열쇠 목록(state에 보관). 돌려줌: { keep(보낼 것, 묶음 대표엔 more=n), dropped(접힌 것), recent(갱신) } */
+export function collapseSameShots(items, recent = [], now = Date.now()) {
+  const rec = (recent || []).filter(r => now - r.at < 6 * 3600e3);
+  const keep = [], dropped = [], members = [];   // members: 접힌 것까지 포함한 열쇠 → 대표 (제목만 같은 장이 접힌 장을 거쳐 이어지는 경우)
+  for (const it of items) {
+    const k = { n: it.n, pm: new Date(it.p).getTime() || now, tk: norm(it.t), dk: norm(it.d).slice(0, 60) };
+    const hit = members.find(m => sameShot(m.k, k));
+    if (hit) { hit.head.more = (hit.head.more || 0) + 1; dropped.push(it); members.push({ k, head: hit.head }); continue; }
+    if (rec.some(r => sameShot(r, k))) { dropped.push(it); rec.push({ ...k, at: now }); continue; }   // 앞선 확인 때 이미 대표가 나간 묶음의 뒤늦은 한 장
+    const head = { ...it, _k: k }; keep.push(head); members.push({ k, head });
+  }
+  for (const m of members) rec.push({ ...m.k, at: now });
+  for (const x of keep) delete x._k;
+  return { keep, dropped, recent: rec.slice(-200) };
+}
